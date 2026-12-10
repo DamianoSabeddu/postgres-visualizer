@@ -12,7 +12,11 @@ import {
     type TableSchema,
 } from '../services/db'
 import { analyzeSql, type QueryMetadata } from '../services/ast'
-import { ROADMAP_CONCEPTS, type ConceptConfig } from '../data/concepts'
+import {
+    ROADMAP_CONCEPTS,
+    type ConceptConfig,
+    type ValidationContext,
+} from '../data/concepts'
 
 export type RowDiffStatus = 'unchanged' | 'inserted' | 'updated' | 'deleted'
 
@@ -41,6 +45,32 @@ export interface DbErrorInfo {
 }
 
 const INITIAL_CONCEPT = ROADMAP_CONCEPTS[0]!
+const COMPLETED_CHALLENGES_STORAGE_KEY = 'postgres-visualizer:completed-challenges'
+
+const loadCompletedChallenges = (): Set<string> => {
+    if (typeof window === 'undefined') return new Set()
+    try {
+        const raw = window.localStorage.getItem(COMPLETED_CHALLENGES_STORAGE_KEY)
+        if (!raw) return new Set()
+        const parsed = JSON.parse(raw)
+        if (!Array.isArray(parsed)) return new Set()
+        return new Set(parsed.filter((item): item is string => typeof item === 'string'))
+    } catch {
+        return new Set()
+    }
+}
+
+const saveCompletedChallenges = (ids: Set<string>): void => {
+    if (typeof window === 'undefined') return
+    try {
+        window.localStorage.setItem(
+            COMPLETED_CHALLENGES_STORAGE_KEY,
+            JSON.stringify(Array.from(ids))
+        )
+    } catch {
+        // Ignora eventuali errori di quota o storage non disponibile
+    }
+}
 
 const mapPostgresErrorType = (code: string | null): ViolatedConstraintType => {
     switch (code) {
@@ -226,6 +256,39 @@ export const useDbStore = defineStore('db', () => {
     const currentError = ref<string | null>(null)
     const dbError = ref<DbErrorInfo | null>(null)
     const queryMeta = ref<QueryMetadata | null>(null)
+    const completedChallengeIds = ref<Set<string>>(loadCompletedChallenges())
+
+    const isChallengeCompleted = (challengeId: string): boolean => {
+        return completedChallengeIds.value.has(challengeId)
+    }
+
+    const evaluateChallenges = (ctx: ValidationContext) => {
+        const challenges = activeConcept.value.challenges
+        if (!challenges || challenges.length === 0) return
+
+        const newlyCompleted: string[] = []
+        for (const challenge of challenges) {
+            if (!challenge.validate || completedChallengeIds.value.has(challenge.id)) {
+                continue
+            }
+            try {
+                if (challenge.validate(ctx)) {
+                    newlyCompleted.push(challenge.id)
+                }
+            } catch {
+                // Evita che un errore di validazione blocchi il flusso della query
+            }
+        }
+
+        if (newlyCompleted.length > 0) {
+            const updated = new Set(completedChallengeIds.value)
+            for (const id of newlyCompleted) {
+                updated.add(id)
+            }
+            completedChallengeIds.value = updated
+            saveCompletedChallenges(updated)
+        }
+    }
 
     const clearError = () => {
         currentError.value = null
@@ -249,7 +312,7 @@ export const useDbStore = defineStore('db', () => {
         }
     }
 
-    const runQuery = async (sqlString: string) => {
+    const runQuery = async (sqlString: string, options?: { skipValidation?: boolean }) => {
         if (!isReady.value) return
 
         const { meta, error } = analyzeSql(sqlString)
@@ -290,14 +353,26 @@ export const useDbStore = defineStore('db', () => {
         }
 
         try {
-            let queryRows: any[] = []
+            let queryRows: Record<string, any>[] = []
+            let queryFields: string[] = []
             let queryAffected: number | null = null
 
             if (meta.isMultiStatement) {
-                await executeMultiSql(sqlString)
+                const multiRes = await executeMultiSql(sqlString)
+                const lastRes =
+                    Array.isArray(multiRes) && multiRes.length > 0
+                        ? multiRes[multiRes.length - 1]
+                        : null
+                queryRows = (lastRes?.rows as Record<string, any>[]) || []
+                queryFields = Array.isArray(lastRes?.fields)
+                    ? lastRes.fields.map((f) => f.name)
+                    : []
             } else {
                 const res = await executeSql(sqlString)
-                queryRows = res.rows || []
+                queryRows = (res.rows as Record<string, any>[]) || []
+                queryFields = Array.isArray(res.fields)
+                    ? res.fields.map((f) => f.name)
+                    : []
                 queryAffected = typeof res.affectedRows === 'number' ? res.affectedRows : null
             }
 
@@ -313,6 +388,17 @@ export const useDbStore = defineStore('db', () => {
                 if (targetTable === activeTable.value) {
                     activeSchema.value = null
                     sourceRows.value = []
+                }
+                if (!options?.skipValidation) {
+                    evaluateChallenges({
+                        rows: queryRows,
+                        fields: queryFields,
+                        schema: activeSchema.value,
+                        tables: publicTables.value,
+                        lastErrorSqlState: null,
+                        lastSql: sqlString,
+                        sourceRows: sourceRows.value,
+                    })
                 }
                 return
             }
@@ -332,12 +418,37 @@ export const useDbStore = defineStore('db', () => {
                 matchedCtids.value = new Set()
                 dmlDiffs.value = []
             }
+
+            if (!options?.skipValidation) {
+                evaluateChallenges({
+                    rows: queryRows,
+                    fields: queryFields,
+                    schema: activeSchema.value,
+                    tables: publicTables.value,
+                    lastErrorSqlState: null,
+                    lastSql: sqlString,
+                    sourceRows: sourceRows.value,
+                })
+            }
         } catch (err: any) {
-            setError(parseDbError(err))
+            const errInfo = parseDbError(err)
+            setError(errInfo)
             results.value = []
             matchedCtids.value = new Set()
             dmlDiffs.value = []
             affectedRows.value = null
+
+            if (!options?.skipValidation) {
+                evaluateChallenges({
+                    rows: [],
+                    fields: [],
+                    schema: beforeSchema ?? activeSchema.value,
+                    tables: publicTables.value,
+                    lastErrorSqlState: errInfo.code,
+                    lastSql: sqlString,
+                    sourceRows: sourceRows.value,
+                })
+            }
         }
     }
 
@@ -348,7 +459,7 @@ export const useDbStore = defineStore('db', () => {
             await initDb(activeConcept.value.seedSql)
             activeTable.value = activeConcept.value.defaultTable
             isReady.value = true
-            await runQuery(activeQuery.value)
+            await runQuery(activeQuery.value, { skipValidation: true })
         } catch (err: any) {
             setError(parseDbError(err))
         } finally {
@@ -373,7 +484,7 @@ export const useDbStore = defineStore('db', () => {
 
         try {
             await resetDatabase(concept.seedSql)
-            await runQuery(concept.starterQuery)
+            await runQuery(concept.starterQuery, { skipValidation: true })
         } catch (err: any) {
             setError(parseDbError(err))
         }
@@ -388,7 +499,7 @@ export const useDbStore = defineStore('db', () => {
             dmlDiffs.value = []
             affectedRows.value = null
             await resetDatabase(activeConcept.value.seedSql)
-            await runQuery(activeConcept.value.starterQuery)
+            await runQuery(activeConcept.value.starterQuery, { skipValidation: true })
             clearError()
         } catch (err: any) {
             setError(parseDbError(err))
@@ -412,6 +523,8 @@ export const useDbStore = defineStore('db', () => {
         currentError,
         dbError,
         queryMeta,
+        completedChallengeIds,
+        isChallengeCompleted,
         bootDatabase,
         loadConcept,
         resetCurrentDataset,

@@ -18,7 +18,7 @@ const emit = defineEmits<{
 
 const areas: ConceptConfig["area"][] = [
 	"Fondamenti",
-	"DDL & Scrittura",
+	"Struttura (DDL) & Dati (DML)",
 	"Relazioni",
 	"Aggregazioni & Transazioni",
 	"Indici & JSONB",
@@ -35,7 +35,7 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 	switch (area) {
 		case "Fondamenti":
 			return Database;
-		case "DDL & Scrittura":
+		case "Struttura (DDL) & Dati (DML)":
 			return Layers;
 		case "Relazioni":
 			return GitBranch;
