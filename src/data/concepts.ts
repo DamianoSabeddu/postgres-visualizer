@@ -9,7 +9,7 @@ export interface ConceptConfig {
     phase: 1 | 2 | 3 | 4 | 5
     area:
     | 'Fondamenti'
-    | 'DDL & Scrittura'
+    | 'Struttura (DDL) & Dati (DML)'
     | 'Relazioni'
     | 'Aggregazioni & Transazioni'
     | 'Indici & JSONB'
@@ -66,8 +66,8 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         id: 'data-types-ranges',
         phase: 1,
         area: 'Fondamenti',
-        title: 'Tipi di Dato, Range e Pattern Matching',
-        subtitle: 'NUMERIC, TIMESTAMPTZ, BETWEEN, IN e gestione dei NULL',
+        title: 'Filtri Avanzati (BETWEEN, IN, ILIKE e NULL)',
+        subtitle: 'Intervalli con BETWEEN, liste con IN, ricerca testo ILIKE e gestione dei NULL',
         available: true,
         defaultTable: 'prodotti',
         seedSql: `
@@ -107,8 +107,8 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
     {
         id: 'ddl-basics',
         phase: 2,
-        area: 'DDL & Scrittura',
-        title: 'DDL Base: Creare e Modificare Tabelle',
+        area: 'Struttura (DDL) & Dati (DML)',
+        title: 'Struttura (DDL): Creare e Modificare Tabelle',
         subtitle: 'CREATE TABLE, tipi di dato base, ALTER TABLE (ADD / DROP) e DROP TABLE',
         available: true,
         defaultTable: 'libri',
@@ -120,7 +120,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
   anno INT
 );`,
         summary:
-            'I comandi DDL (Data Definition Language) definiscono lo scheletro del database: CREATE TABLE crea una nuova tabella con le sue colonne, ALTER TABLE ne modifica la struttura e DROP TABLE la elimina.',
+            'I comandi di Struttura — chiamati DDL (Data Definition Language) — definiscono lo scheletro del database: CREATE TABLE crea una nuova tabella con le sue colonne, ALTER TABLE ne modifica la struttura e DROP TABLE la elimina.',
         challenges: [
             {
                 id: 'ddlb1',
@@ -142,7 +142,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
     {
         id: 'ddl-constraints',
         phase: 2,
-        area: 'DDL & Scrittura',
+        area: 'Struttura (DDL) & Dati (DML)',
         title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
         subtitle: 'Proteggere i dati con regole automatiche direttamente in PostgreSQL',
         available: true,
@@ -178,8 +178,8 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
     {
         id: 'dml-mutations-returning',
         phase: 2,
-        area: 'DDL & Scrittura',
-        title: 'DML: INSERT, UPDATE, DELETE e RETURNING',
+        area: 'Struttura (DDL) & Dati (DML)',
+        title: 'Dati (DML): INSERT, UPDATE, DELETE e RETURNING',
         subtitle: 'Diff visivo delle modifiche, MVCC (ctid) e Upsert con ON CONFLICT',
         available: true,
         defaultTable: 'magazzino',
@@ -202,7 +202,7 @@ SET quantita = quantita + 10, prezzo = 119.00
 WHERE sku = 'KEY-01'
 RETURNING id, sku, quantita, prezzo;`,
         summary:
-            'I comandi DML modificano i dati esistenti. In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid; RETURNING restituisce subito le righe modificate.',
+            'I comandi sui Dati — chiamati DML (Data Manipulation Language) — inseriscono, modificano ed eliminano le righe. In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid; RETURNING restituisce subito le righe modificate.',
         challenges: [
             {
                 id: 'dml1',

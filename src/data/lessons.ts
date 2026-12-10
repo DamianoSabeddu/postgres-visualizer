@@ -355,12 +355,12 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     },
 
     // =========================================================================
-    // FASE 1.2 — TIPI DI DATO, RANGE, ILIKE & NULL
+    // FASE 1.2 — FILTRI AVANZATI (BETWEEN, IN, ILIKE & NULL)
     // =========================================================================
     'data-types-ranges': {
         conceptId: 'data-types-ranges',
         phaseLabel: 'Fase 1 · Fondamenti',
-        title: 'Tipi di Dato, Range, ILIKE e NULL',
+        title: 'Filtri Avanzati (BETWEEN, IN, ILIKE e NULL)',
         subtitle: 'Filtrare intervalli numerici, liste di valori, testo case-insensitive e valori mancanti.',
         concepts: [
             {
@@ -559,13 +559,13 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     },
 
     // =========================================================================
-    // FASE 2.1 — DDL BASE (CREATE, ALTER, DROP)
+    // FASE 2.1 — STRUTTURA (DDL): CREATE, ALTER, DROP
     // =========================================================================
     'ddl-basics': {
         conceptId: 'ddl-basics',
-        phaseLabel: 'Fase 2 · DDL & Scrittura',
-        title: 'DDL Base: Creare e Modificare Tabelle',
-        subtitle: 'Impara a progettare lo scheletro del database: creare una tabella, aggiungere o rimuovere colonne ed eliminarla.',
+        phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
+        title: 'Struttura (DDL): Creare e Modificare Tabelle',
+        subtitle: 'Impara i comandi di Struttura (DDL — Data Definition Language) per progettare lo scheletro del database: creare una tabella, aggiungere o rimuovere colonne ed eliminarla.',
         concepts: [
             {
                 id: 'create',
@@ -577,7 +577,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 anatomyLines: [
                     {
                         tokens: [
-                            { id: 'cmd', code: 'CREATE TABLE', role: 'Comando DDL', description: 'Crea una nuova tabella vuota nello schema del database.', color: 'emerald' },
+                            { id: 'cmd', code: 'CREATE TABLE', role: 'Comando di Struttura (DDL)', description: 'Comando DDL (Data Definition Language): crea una nuova tabella vuota nello schema del database.', color: 'emerald' },
                             { id: 'tbl', code: 'libri', role: 'Nome tabella', description: 'Identificativo univoco della tabella (per convenzione minuscolo e plurale).', color: 'purple' },
                         ],
                         suffix: ' (',
@@ -842,7 +842,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     // =========================================================================
     'ddl-constraints': {
         conceptId: 'ddl-constraints',
-        phaseLabel: 'Fase 2 · DDL & Scrittura',
+        phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
         title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
         subtitle: 'Trasforma PostgreSQL in un guardiano automatico che respinge dati incompleti, duplicati o fuori regola.',
         concepts: [
@@ -1053,13 +1053,13 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     },
 
     // =========================================================================
-    // FASE 2.3 — DML: INSERT, UPDATE, DELETE, RETURNING & ON CONFLICT
+    // FASE 2.3 — DATI (DML): INSERT, UPDATE, DELETE, RETURNING & ON CONFLICT
     // =========================================================================
     'dml-mutations-returning': {
         conceptId: 'dml-mutations-returning',
-        phaseLabel: 'Fase 2 · DDL & Scrittura',
-        title: 'DML: INSERT, UPDATE, DELETE e RETURNING',
-        subtitle: 'Scopri come cambiano le righe in PostgreSQL, perché un UPDATE sposta il ctid (MVCC) e come fare Upsert atomici.',
+        phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
+        title: 'Dati (DML): INSERT, UPDATE, DELETE e RETURNING',
+        subtitle: 'Scopri i comandi sui Dati (DML — Data Manipulation Language): come cambiano le righe in PostgreSQL, perché un UPDATE sposta il ctid (MVCC) e come fare Upsert atomici.',
         concepts: [
             {
                 id: 'insert-returning',
@@ -1071,7 +1071,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 anatomyLines: [
                     {
                         tokens: [
-                            { id: 'ins', code: 'INSERT INTO', role: 'Comando inserimento', description: 'Aggiunge una o più nuove righe.', color: 'emerald' },
+                            { id: 'ins', code: 'INSERT INTO', role: 'Inserimento Dati (DML)', description: 'Comando DML (Data Manipulation Language): aggiunge una o più nuove righe.', color: 'emerald' },
                             { id: 'tbl', code: 'magazzino (sku, prodotto, quantita, prezzo)', role: 'Tabella e colonne', description: 'Elenca le colonne che stai compilando (id viene generato da SERIAL).', color: 'sky' },
                         ],
                     },

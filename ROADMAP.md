@@ -4,7 +4,7 @@
 
 ## Milestone 1 — Rifinitura Didattica Fasi 1–2 (Priorità Immediata)
 
-- [ ] **M1.1 — Riallineamento titoli e acronimi:** rinominare 1.2 in "Filtri Avanzati (BETWEEN, IN, ILIKE e NULL)", esplicitare DDL (Struttura) e DML (Dati) in `concepts.ts` e `lessons.ts`.
+- [x] **M1.1 — Riallineamento titoli e acronimi:** rinominare 1.2 in "Filtri Avanzati (BETWEEN, IN, ILIKE e NULL)", esplicitare DDL (Struttura) e DML (Dati) in `concepts.ts` e `lessons.ts`.
 - [ ] **M1.2 — Tipi di Dato in 2.1 e PK vs SERIAL in 2.2:** aggiungere il concetto sui Tipi di Dato (`INT`, `NUMERIC`, `VARCHAR`/`TEXT`, `BOOLEAN`, `TIMESTAMPTZ`) all'inizio di `ddl-basics` e il concetto `PRIMARY KEY` vs `SERIAL`/`IDENTITY` (inclusa PK composita) all'inizio di `ddl-constraints`.
 - [ ] **M1.3 — Nuova Lezione 1.3 (`ORDER BY`, `LIMIT`, `OFFSET`, `DISTINCT`):** aggiungere tappa in `concepts.ts` + lezione e lavagne in `lessons.ts`.
 - [ ] **M1.4 — Auto-verifica sfide nel Laboratorio:** aggiungere una funzione `validate` opzionale sulle `ConceptChallenge` con badge "Completata" e salvataggio progressi in `localStorage`.
