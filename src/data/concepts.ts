@@ -102,6 +102,52 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
             },
         ],
     },
+    {
+        id: 'sorting-pagination-distinct',
+        phase: 1,
+        area: 'Fondamenti',
+        title: 'Ordinamento (ORDER BY), Paginazione (LIMIT/OFFSET) e DISTINCT',
+        subtitle: 'Ordinare i risultati su più colonne, paginare con LIMIT/OFFSET e rimuovere duplicati con DISTINCT',
+        available: true,
+        defaultTable: 'catalogo',
+        seedSql: `
+      CREATE TABLE catalogo (
+        id SERIAL PRIMARY KEY,
+        prodotto VARCHAR(60) NOT NULL,
+        categoria VARCHAR(30) NOT NULL,
+        prezzo NUMERIC(10, 2) NOT NULL,
+        valutazione NUMERIC(2, 1)
+      );
+      INSERT INTO catalogo (prodotto, categoria, prezzo, valutazione) VALUES
+        ('Cuffie Studio', 'Audio', 149.00, 4.8),
+        ('Microfono USB', 'Audio', 89.00, 4.5),
+        ('Webcam 4K', 'Video', 129.00, NULL),
+        ('Lampada LED', 'Accessori', 39.00, 4.2),
+        ('Speaker Mini', 'Audio', 59.00, 4.5),
+        ('Trepiede Pro', 'Video', 49.00, 4.9);
+    `,
+        starterQuery:
+            'SELECT prodotto, categoria, prezzo FROM catalogo ORDER BY categoria ASC, prezzo DESC LIMIT 4;',
+        summary:
+            'ORDER BY ordina le righe in uscita (ASC crescente, DESC decrescente, con NULLS FIRST/LAST per i valori mancanti), LIMIT e OFFSET estraggono una pagina di risultati, mentre DISTINCT elimina le righe duplicate dalla proiezione.',
+        challenges: [
+            {
+                id: 's1',
+                prompt: 'Ordina tutti i prodotti per valutazione decrescente, spingendo in fondo i prodotti senza valutazione (NULL).',
+                hint: 'SELECT prodotto, valutazione FROM catalogo ORDER BY valutazione DESC NULLS LAST;',
+            },
+            {
+                id: 's2',
+                prompt: 'Mostra la seconda pagina di prodotti ordinati dal più costoso al più economico (2 prodotti per pagina).',
+                hint: 'SELECT prodotto, prezzo FROM catalogo ORDER BY prezzo DESC LIMIT 2 OFFSET 2;',
+            },
+            {
+                id: 's3',
+                prompt: 'Estrai l’elenco delle categorie uniche presenti nel catalogo, ordinate alfabeticamente dalla A alla Z.',
+                hint: 'SELECT DISTINCT categoria FROM catalogo ORDER BY categoria ASC;',
+            },
+        ],
+    },
 
     // --- FASE 2: 3 LEZIONI PROGRESSIVE ---
     {
