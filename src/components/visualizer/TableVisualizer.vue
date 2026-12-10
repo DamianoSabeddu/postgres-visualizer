@@ -1,216 +1,523 @@
 <script setup lang="ts">
-import { Database, ArrowDown, Table2 } from "lucide-vue-next";
 import { computed } from "vue";
+import {
+	Table,
+	ArrowDown,
+	ArrowRight,
+	Plus,
+	Minus,
+	Sparkles,
+	CheckCircle2,
+} from "lucide-vue-next";
+import type { RowDiff } from "../../store/useDbStore";
+import type { OperationCategory } from "../../services/ast";
 
-const props = defineProps<{
-	tableName: string;
-	sourceData: any[];
-	resultData: any[];
-	matchedCtids: Set<string>;
-	selectedColumns?: string[];
-	isSelectAll?: boolean;
-}>();
+const props = withDefaults(
+	defineProps<{
+		tableName: string;
+		sourceData: Record<string, any>[];
+		resultData: Record<string, any>[];
+		matchedCtids?: Set<string>;
+		selectedColumns?: string[];
+		isSelectAll?: boolean;
+		dmlDiffs?: RowDiff[];
+		statementType?: string;
+		operationCategory?: OperationCategory;
+		addedColumns?: string[];
+		hasReturning?: boolean;
+		affectedRows?: number | null;
+	}>(),
+	{
+		matchedCtids: () => new Set<string>(),
+		selectedColumns: () => [],
+		isSelectAll: false,
+		dmlDiffs: () => [],
+		statementType: "select",
+		operationCategory: "query",
+		addedColumns: () => [],
+		hasReturning: false,
+		affectedRows: null,
+	},
+);
 
-// Escludiamo la colonna di sistema _ctid dalle colonne visibili della tabella sorgente
-const sourceColumns = computed(() => {
-	if (!props.sourceData || props.sourceData.length === 0) return [];
-	return Object.keys(props.sourceData[0]).filter((col) => col !== "_ctid");
+const isDmlMode = computed(() => props.dmlDiffs.length > 0);
+const isDdlMode = computed(
+	() => props.operationCategory === "ddl" && !isDmlMode.value,
+);
+
+const sourceColumns = computed<string[]>(() => {
+	const sampleRow = isDmlMode.value
+		? props.dmlDiffs[0]?.row
+		: props.sourceData[0];
+	if (!sampleRow) return [];
+	return Object.keys(sampleRow).filter((k) => k !== "_ctid");
 });
 
-// Colonne della tabella risultato (escludendo eventuali _ctid)
-const resultColumns = computed(() => {
-	if (!props.resultData || props.resultData.length === 0) return [];
-	return Object.keys(props.resultData[0]).filter((col) => col !== "_ctid");
-});
-
-// Colonne da evidenziare nella tabella sorgente (usa l'AST come fonte primaria, fallback sui risultati)
-const activeColumns = computed(() => {
-	if (props.isSelectAll) return sourceColumns.value;
-	if (props.selectedColumns && props.selectedColumns.length > 0) {
-		return props.selectedColumns.map((c) => c.toLowerCase());
+const resultColumns = computed<string[]>(() => {
+	if (props.resultData.length > 0 && props.resultData[0]) {
+		return Object.keys(props.resultData[0]).filter((k) => k !== "_ctid");
 	}
-	return resultColumns.value.map((c) => c.toLowerCase());
+	if (
+		!isDmlMode.value &&
+		!isDdlMode.value &&
+		props.selectedColumns.length > 0
+	) {
+		return props.selectedColumns;
+	}
+	return [];
 });
 
-const isColumnSelected = (colName: string) => {
-	return activeColumns.value.includes(colName.toLowerCase());
-};
-
-// Semantica pura: la riga è illuminata se e solo se il suo indirizzo fisico ctid è nel Set di PostgreSQL
-const isRowHighlighted = (sourceRow: any) => {
-	if (!props.matchedCtids || props.matchedCtids.size === 0) return false;
-	return props.matchedCtids.has(sourceRow._ctid);
-};
-
-const getGridStyle = (colsCount: number) => ({
-	display: "grid",
-	gridTemplateColumns: `repeat(${Math.max(colsCount, 1)}, minmax(0, 1fr))`,
-	gap: "1rem",
+const diffCounts = computed(() => {
+	let inserted = 0;
+	let updated = 0;
+	let deleted = 0;
+	for (const d of props.dmlDiffs) {
+		if (d.status === "inserted") inserted++;
+		else if (d.status === "updated") updated++;
+		else if (d.status === "deleted") deleted++;
+	}
+	return { inserted, updated, deleted };
 });
+
+const isColumnSelected = (col: string): boolean => {
+	if (isDmlMode.value) return false;
+	if (isDdlMode.value) return props.addedColumns.includes(col);
+	if (props.isSelectAll) return true;
+	return props.selectedColumns.includes(col);
+};
+
+const isRowMatched = (row: Record<string, any>): boolean => {
+	if (isDdlMode.value) return true;
+	if (!row._ctid) return false;
+	return props.matchedCtids.has(row._ctid);
+};
+
+const formatValue = (val: unknown): string => {
+	if (val === null || val === undefined) return "NULL";
+	if (typeof val === "object") return JSON.stringify(val);
+	return String(val);
+};
+
+const isNullValue = (val: unknown): boolean =>
+	val === null || val === undefined;
+
+const getDiffRowClass = (status: RowDiff["status"]): string => {
+	switch (status) {
+		case "inserted":
+			return "bg-emerald-50/90 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-100";
+		case "updated":
+			return "bg-amber-50/90 dark:bg-amber-950/35 text-amber-950 dark:text-amber-100";
+		case "deleted":
+			return "bg-red-50/80 dark:bg-red-950/35 text-red-700 dark:text-red-300 opacity-75 line-through";
+		default:
+			return "text-gray-500 dark:text-gray-500 opacity-60";
+	}
+};
 </script>
 
 <template>
-	<div class="flex flex-col h-full w-full overflow-y-auto">
+	<div class="flex-1 p-6 overflow-y-auto flex flex-col gap-5 items-center">
+		<!-- TABELLA ORIGINE / TABELLA DIFF DML -->
 		<div
-			class="h-10 px-4 border-b flex items-center shrink-0 transition-colors duration-300 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"
+			class="w-full max-w-2xl rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden transition-colors duration-300"
 		>
-			<span
-				class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
-			>
-				Visualizzatore Esecuzione
-			</span>
-		</div>
-
-		<div class="flex-1 p-6 flex flex-col items-center gap-6">
-			<!-- TABELLA 1: SORGENTE -->
 			<div
-				class="w-full max-w-lg border rounded-lg shadow-md overflow-hidden transition-colors duration-300 bg-white dark:bg-gray-950 border-gray-200 dark:border-gray-700"
+				class="px-4 py-2.5 bg-gray-100/80 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap"
 			>
 				<div
-					class="px-4 py-2 border-b flex items-center justify-between transition-colors duration-300 bg-gray-50 dark:bg-gray-800/80 border-gray-200 dark:border-gray-700"
+					class="flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
 				>
-					<div class="flex items-center gap-2">
-						<Database :size="14" class="text-gray-400" />
-						<span
-							class="text-xs font-mono text-gray-600 dark:text-gray-300"
-						>
-							Tabella Origine: {{ tableName }}
-						</span>
-					</div>
-					<span
-						class="text-[10px] font-mono text-gray-400 dark:text-gray-500"
-					>
-						{{ sourceData?.length || 0 }} tuple
+					<Table
+						:size="14"
+						class="text-gray-500 dark:text-gray-400"
+					/>
+					<span>
+						{{
+							isDmlMode
+								? `Mutazione DML: ${tableName}`
+								: isDdlMode
+									? `Dati nella tabella: ${tableName}`
+									: `Tabella Origine: ${tableName}`
+						}}
 					</span>
 				</div>
 
-				<div class="p-3 space-y-1.5">
-					<!-- Intestazione Colonne Sorgente -->
-					<div
-						v-if="sourceColumns.length > 0"
-						:style="getGridStyle(sourceColumns.length)"
-						class="px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-gray-100 dark:bg-gray-800/80"
-					>
-						<span
-							v-for="col in sourceColumns"
-							:key="col"
-							class="truncate px-2 py-0.5 rounded transition-all duration-300"
-							:class="
-								isColumnSelected(col)
-									? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700'
-									: 'text-gray-400 dark:text-gray-500 opacity-30'
-							"
-						>
-							{{ col }}
-						</span>
-					</div>
-
-					<!-- Righe Dati Sorgente (chiave fisica _ctid) -->
-					<div
-						v-for="row in sourceData"
-						:key="row._ctid"
-						:style="getGridStyle(sourceColumns.length)"
-						class="px-3 py-1.5 rounded-md text-sm font-mono transition-all duration-300 border"
-						:class="
-							isRowHighlighted(row)
-								? 'bg-emerald-50/20 dark:bg-emerald-900/10 border-emerald-200/40 dark:border-emerald-800/40'
-								: 'bg-gray-50/30 dark:bg-gray-900/20 border-transparent opacity-30 grayscale'
-						"
-					>
-						<span
-							v-for="col in sourceColumns"
-							:key="`${row._ctid}-${col}`"
-							class="truncate px-2 py-1 rounded transition-all duration-300"
-							:class="
-								isColumnSelected(col) && isRowHighlighted(row)
-									? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 font-medium border border-emerald-200 dark:border-emerald-700/50 shadow-sm'
-									: 'text-gray-400 dark:text-gray-500 border border-transparent'
-							"
-						>
-							{{ row[col] }}
-						</span>
-					</div>
-				</div>
-			</div>
-
-			<!-- FRECCIA DI FLUSSO -->
-			<div
-				class="flex flex-col items-center text-emerald-500 dark:text-emerald-400 animate-pulse"
-			>
-				<ArrowDown :size="28" stroke-width="2.5" />
-			</div>
-
-			<!-- TABELLA 2: RISULTATO -->
-			<div
-				class="w-full max-w-lg border rounded-lg shadow-xl overflow-hidden transition-colors duration-300 bg-emerald-50/50 dark:bg-gray-950 border-emerald-200 dark:border-emerald-900/50"
-			>
+				<!-- Contatori Diff (Modalità DML) -->
 				<div
-					class="px-4 py-2 border-b flex items-center justify-between transition-colors duration-300 bg-emerald-100/50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-900/50"
+					v-if="isDmlMode"
+					class="flex items-center gap-1.5 text-[10px] font-mono font-bold"
 				>
-					<div class="flex items-center gap-2">
-						<Table2
-							:size="14"
-							class="text-emerald-600 dark:text-emerald-500"
-						/>
-						<span
-							class="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400"
-						>
-							Set di Risultati (Proiezione)
-						</span>
-					</div>
 					<span
-						class="text-[10px] font-bold text-emerald-600 dark:text-emerald-500 bg-emerald-200 dark:bg-emerald-800/50 px-2 py-0.5 rounded-full"
+						v-if="diffCounts.inserted > 0"
+						class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
 					>
-						{{ resultData?.length || 0 }} righe estrapolate
+						<Plus :size="10" /> {{ diffCounts.inserted }} inserite
+					</span>
+					<span
+						v-if="diffCounts.updated > 0"
+						class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"
+					>
+						~ {{ diffCounts.updated }} aggiornate
+					</span>
+					<span
+						v-if="diffCounts.deleted > 0"
+						class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
+					>
+						<Minus :size="10" /> {{ diffCounts.deleted }} eliminate
 					</span>
 				</div>
 
-				<div
-					class="p-3 space-y-1.5 min-h-[60px] flex flex-col justify-center"
+				<!-- Contatore Tuple -->
+				<span
+					v-else
+					class="text-[11px] font-mono text-gray-400 dark:text-gray-500"
 				>
-					<div
-						v-if="!resultData || resultData.length === 0"
-						class="text-center text-xs text-gray-400 py-4"
-					>
-						La query non ha prodotto alcun risultato.
-					</div>
-					<div v-else class="w-full">
-						<div
-							v-if="resultColumns.length > 0"
-							:style="getGridStyle(resultColumns.length)"
-							class="px-3 py-1.5 mb-2 rounded-md text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400 bg-emerald-200/50 dark:bg-emerald-900/60"
+					{{ sourceData.length }}
+					{{ sourceData.length === 1 ? "riga" : "righe" }}
+				</span>
+			</div>
+
+			<!-- Corpo Tabella -->
+			<div v-if="sourceColumns.length > 0" class="overflow-x-auto">
+				<table
+					class="w-full text-left border-collapse font-mono text-xs"
+				>
+					<thead>
+						<tr
+							class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/80"
 						>
-							<span
-								v-for="col in resultColumns"
-								:key="'res-col-' + col"
-								class="truncate px-2"
+							<th
+								v-if="isDmlMode"
+								class="px-3 py-2 text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold"
+							>
+								Stato / MVCC
+							</th>
+							<th
+								v-for="col in sourceColumns"
+								:key="col"
+								class="px-3 py-2 text-[10px] uppercase tracking-wider font-semibold transition-colors"
+								:class="
+									isColumnSelected(col)
+										? 'bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+										: 'text-gray-500 dark:text-gray-400'
+								"
 							>
 								{{ col }}
-							</span>
-						</div>
+							</th>
+						</tr>
+					</thead>
 
-						<div
-							v-for="(row, index) in resultData"
-							:key="'res-row-' + index"
-							:style="getGridStyle(resultColumns.length)"
-							class="px-3 py-1.5 mb-1.5 rounded-md text-sm font-mono border bg-white dark:bg-gray-900 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-100 shadow-sm hover:border-emerald-400 dark:hover:border-emerald-500 transition-colors"
+					<!-- TBODY MODALITÀ DML DIFF -->
+					<tbody
+						v-if="isDmlMode"
+						class="divide-y divide-gray-100 dark:divide-gray-800/70"
+					>
+						<tr
+							v-for="diff in dmlDiffs"
+							:key="diff.status + diff.ctid"
+							class="transition-colors"
+							:class="getDiffRowClass(diff.status)"
 						>
-							<span
-								v-for="col in resultColumns"
-								:key="'res-val-' + col"
-								class="truncate px-2"
+							<td class="px-3 py-2.5 whitespace-nowrap">
+								<div class="flex flex-col gap-0.5">
+									<span
+										v-if="diff.status === 'inserted'"
+										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-200/80 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200"
+									>
+										+ INSERTED
+									</span>
+									<span
+										v-else-if="diff.status === 'updated'"
+										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200"
+									>
+										~ UPDATED
+									</span>
+									<span
+										v-else-if="diff.status === 'deleted'"
+										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-200/80 dark:bg-red-900/80 text-red-800 dark:text-red-200 no-underline"
+									>
+										- DELETED
+									</span>
+									<span
+										v-else
+										class="text-[10px] text-gray-400 dark:text-gray-600"
+									>
+										invariata
+									</span>
+
+									<span
+										v-if="
+											diff.status === 'updated' &&
+											diff.previousCtid
+										"
+										title="In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid"
+										class="text-[9px] text-amber-700/80 dark:text-amber-400/80"
+									>
+										ctid {{ diff.previousCtid }} →
+										{{ diff.ctid }}
+									</span>
+									<span
+										v-else-if="diff.status === 'inserted'"
+										class="text-[9px] text-emerald-700/80 dark:text-emerald-400/80"
+									>
+										ctid {{ diff.ctid }}
+									</span>
+								</div>
+							</td>
+
+							<td
+								v-for="col in sourceColumns"
+								:key="col"
+								class="px-3 py-2.5 whitespace-nowrap"
 							>
-								{{ row[col] }}
-							</span>
-						</div>
+								<template
+									v-if="
+										diff.status === 'updated' &&
+										diff.changedColumns[col]
+									"
+								>
+									<div
+										class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-amber-200/70 dark:bg-amber-900/60 border border-amber-300 dark:border-amber-700/70"
+									>
+										<span
+											class="line-through text-amber-700/70 dark:text-amber-300/60"
+										>
+											{{
+												formatValue(
+													diff.changedColumns[col]
+														?.before,
+												)
+											}}
+										</span>
+										<ArrowRight
+											:size="11"
+											class="text-amber-600 dark:text-amber-400 shrink-0"
+										/>
+										<span
+											class="font-bold text-amber-950 dark:text-amber-100"
+										>
+											{{
+												formatValue(
+													diff.changedColumns[col]
+														?.after,
+												)
+											}}
+										</span>
+									</div>
+								</template>
+								<span
+									v-else
+									:class="
+										isNullValue(diff.row[col])
+											? 'italic text-gray-400 dark:text-gray-600'
+											: ''
+									"
+								>
+									{{ formatValue(diff.row[col]) }}
+								</span>
+							</td>
+						</tr>
+					</tbody>
+
+					<!-- TBODY MODALITÀ SELECT / DDL -->
+					<tbody
+						v-else
+						class="divide-y divide-gray-100 dark:divide-gray-800/70"
+					>
+						<tr
+							v-for="(row, rowIdx) in sourceData"
+							:key="row._ctid || rowIdx"
+							class="transition-all duration-200"
+							:class="
+								isRowMatched(row)
+									? 'bg-gray-50/70 dark:bg-gray-800/30 text-gray-900 dark:text-gray-100'
+									: 'text-gray-400 dark:text-gray-600 opacity-35'
+							"
+						>
+							<td
+								v-for="col in sourceColumns"
+								:key="col"
+								class="px-3 py-2.5 whitespace-nowrap transition-colors"
+								:class="
+									isRowMatched(row) && isColumnSelected(col)
+										? 'bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-200 font-semibold'
+										: ''
+								"
+							>
+								<span
+									:class="
+										isNullValue(row[col])
+											? 'italic opacity-60'
+											: ''
+									"
+								>
+									{{ formatValue(row[col]) }}
+								</span>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<div
+				v-else
+				class="p-6 text-center text-xs text-gray-400 dark:text-gray-500"
+			>
+				La tabella
+				<code class="font-mono font-semibold">{{ tableName }}</code> è
+				vuota (0 righe inserite). Usa un
+				<code class="font-mono">INSERT INTO</code> per aggiungere dati.
+			</div>
+		</div>
+
+		<!-- PANNELLO INFERIORE: STATO DDL / PROIEZIONE SELECT / RETURNING -->
+		<template v-if="isDdlMode">
+			<div
+				class="w-full max-w-2xl rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2.5"
+			>
+				<CheckCircle2
+					:size="15"
+					class="shrink-0 text-emerald-600 dark:text-emerald-400"
+				/>
+				<span>
+					Struttura aggiornata con
+					<code class="font-mono font-bold uppercase">{{
+						statementType
+					}}</code
+					>. Passa al tab <strong>Schema & Vincoli</strong> per
+					ispezionare colonne e regole, oppure esegui un
+					<code class="font-mono">INSERT</code> /
+					<code class="font-mono">SELECT</code>.
+				</span>
+			</div>
+		</template>
+
+		<template v-else>
+			<ArrowDown :size="20" class="text-emerald-500 shrink-0" />
+
+			<div
+				v-if="!isDmlMode || hasReturning"
+				class="w-full max-w-2xl rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden transition-colors duration-300"
+			>
+				<div
+					class="px-4 py-2.5 bg-gray-100/80 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between"
+				>
+					<div
+						class="flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
+					>
+						<Sparkles
+							v-if="hasReturning"
+							:size="14"
+							class="text-emerald-500"
+						/>
+						<Table v-else :size="14" class="text-emerald-500" />
+						<span>
+							{{
+								hasReturning
+									? "Set di Risultati (RETURNING)"
+									: "Set di Risultati (Proiezione)"
+							}}
+						</span>
 					</div>
+					<span
+						class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400"
+					>
+						{{ resultData.length }}
+						{{
+							resultData.length === 1
+								? "riga restituita"
+								: "righe restituite"
+						}}
+					</span>
+				</div>
+
+				<div
+					v-if="resultData.length > 0 && resultColumns.length > 0"
+					class="overflow-x-auto"
+				>
+					<table
+						class="w-full text-left border-collapse font-mono text-xs"
+					>
+						<thead>
+							<tr
+								class="border-b border-gray-200 dark:border-gray-800 bg-emerald-50/70 dark:bg-emerald-950/30"
+							>
+								<th
+									v-for="col in resultColumns"
+									:key="col"
+									class="px-3 py-2 text-[10px] uppercase tracking-wider font-semibold text-emerald-700 dark:text-emerald-300"
+								>
+									{{ col }}
+								</th>
+							</tr>
+						</thead>
+						<tbody
+							class="divide-y divide-gray-100 dark:divide-gray-800/70"
+						>
+							<tr v-for="(row, idx) in resultData" :key="idx">
+								<td
+									v-for="col in resultColumns"
+									:key="col"
+									class="px-3 py-2.5 whitespace-nowrap text-gray-800 dark:text-gray-100"
+								>
+									<span
+										:class="
+											isNullValue(row[col])
+												? 'italic text-gray-400 dark:text-gray-600'
+												: ''
+										"
+									>
+										{{ formatValue(row[col]) }}
+									</span>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div
+					v-else
+					class="p-6 text-center text-xs text-gray-400 dark:text-gray-500"
+				>
+					La query non ha prodotto alcun risultato.
 				</div>
 			</div>
 
-			<!-- Messaggi ed errori -->
-			<div class="mt-2 text-center w-full max-w-lg">
-				<slot name="hint"></slot>
+			<!-- CARD RIEPILOGO DML SENZA RETURNING -->
+			<div
+				v-else
+				class="w-full max-w-2xl rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 py-3.5 text-xs text-gray-600 dark:text-gray-400 flex items-center justify-between gap-3"
+			>
+				<span>
+					Comando
+					<code
+						class="font-mono font-bold uppercase text-emerald-600 dark:text-emerald-400"
+						>{{ statementType }}</code
+					>
+					eseguito con successo
+					<template v-if="affectedRows !== null">
+						({{ affectedRows }}
+						{{
+							affectedRows === 1
+								? "riga coinvolta"
+								: "righe coinvolte"
+						}}) </template
+					>.
+				</span>
+				<span
+					class="shrink-0 font-mono text-[11px] text-gray-400 dark:text-gray-500"
+				>
+					Tip: aggiungi
+					<strong class="text-emerald-600 dark:text-emerald-400"
+						>RETURNING *</strong
+					>
+				</span>
 			</div>
+		</template>
+
+		<!-- Slot Messaggi / Errori -->
+		<div class="w-full max-w-2xl text-center">
+			<slot name="hint" />
 		</div>
 	</div>
 </template>

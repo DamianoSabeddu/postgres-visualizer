@@ -1,21 +1,52 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed, watch } from "vue";
 import {
 	Play,
 	RotateCcw,
 	AlertCircle,
+	ShieldAlert,
 	Lightbulb,
 	ChevronDown,
 	ChevronUp,
 	BookOpen,
+	Table,
+	Layers,
 } from "lucide-vue-next";
 import { useDbStore } from "../store/useDbStore";
 import SqlEditor from "../components/editor/SqlEditor.vue";
 import TableVisualizer from "../components/visualizer/TableVisualizer.vue";
+import SchemaVisualizer from "../components/visualizer/SchemaVisualizer.vue";
 
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
+const activePanel = ref<"data" | "schema">("data");
+
+const addedSchemaColumns = computed<string[]>(() => {
+	const current = dbStore.activeSchema;
+	const prev = dbStore.previousSchema;
+	if (!current || !prev || current.tableName !== prev.tableName) return [];
+	const prevNames = new Set(prev.columns.map((c) => c.name));
+	return current.columns
+		.filter((c) => !prevNames.has(c.name))
+		.map((c) => c.name);
+});
+
+watch(
+	() => dbStore.queryMeta,
+	(meta) => {
+		if (!meta) return;
+		if (meta.operationCategory === "ddl") {
+			activePanel.value = "schema";
+		} else if (
+			meta.operationCategory === "query" ||
+			meta.operationCategory === "dml"
+		) {
+			activePanel.value = "data";
+		}
+	},
+	{ immediate: true },
+);
 
 const handleExecute = async () => {
 	await dbStore.runQuery(dbStore.activeQuery);
@@ -155,25 +186,175 @@ const toggleHint = (challengeId: string) => {
 			</div>
 		</div>
 
-		<!-- PANNELLO DESTRO: VISUALIZZATORE -->
+		<!-- PANNELLO DESTRO: DISPATCHER VISUALIZZATORE -->
 		<div
-			class="w-1/2 flex flex-col bg-gray-50 dark:bg-gray-950 transition-colors duration-300"
+			class="w-1/2 flex flex-col bg-gray-50 dark:bg-gray-950 transition-colors duration-300 overflow-hidden"
 		>
+			<!-- Barra Header Visualizzatore + Tab Switcher -->
+			<div
+				class="h-10 px-4 border-b border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 flex items-center justify-between shrink-0"
+			>
+				<span
+					class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
+				>
+					Visualizzatore Esecuzione
+				</span>
+
+				<div
+					class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+				>
+					<button
+						@click="activePanel = 'data'"
+						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+						:class="
+							activePanel === 'data'
+								? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+								: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+						"
+					>
+						<Table :size="12" />
+						<span>Dati & Diff</span>
+					</button>
+
+					<button
+						@click="activePanel = 'schema'"
+						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+						:class="
+							activePanel === 'schema'
+								? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+								: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+						"
+					>
+						<Layers :size="12" />
+						<span>Schema & Vincoli</span>
+						<span
+							v-if="dbStore.dbError?.violatedConstraintType"
+							class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
+						/>
+					</button>
+				</div>
+			</div>
+
+			<!-- Visualizzatore Schema (DDL) -->
+			<SchemaVisualizer
+				v-if="activePanel === 'schema'"
+				:schema="dbStore.activeSchema"
+				:previous-schema="dbStore.previousSchema"
+				:public-tables="dbStore.publicTables"
+				:active-table="dbStore.activeTable"
+				:statement-type="dbStore.queryMeta?.statementType"
+				:db-error="dbStore.dbError"
+			>
+				<template #hint>
+					<div
+						v-if="dbStore.dbError"
+						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1"
+					>
+						<div class="flex items-center gap-2 font-bold">
+							<ShieldAlert
+								v-if="dbStore.dbError.violatedConstraintType"
+								:size="14"
+								class="shrink-0"
+							/>
+							<AlertCircle v-else :size="14" class="shrink-0" />
+							<span v-if="dbStore.dbError.violatedConstraintType">
+								Vincolo
+								{{
+									dbStore.dbError.violatedConstraintType
+								}}
+								violato (SQLSTATE {{ dbStore.dbError.code }})
+							</span>
+							<span v-else>Errore PostgreSQL</span>
+						</div>
+						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
+						<p
+							v-if="dbStore.dbError.detail"
+							class="text-[11px] opacity-80"
+						>
+							{{ dbStore.dbError.detail }}
+						</p>
+					</div>
+					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
+						Premi
+						<kbd
+							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
+							>⌘ + ↵</kbd
+						>
+						oppure clicca
+						<strong class="text-gray-600 dark:text-gray-300"
+							>Esegui Query</strong
+						>.
+					</p>
+				</template>
+			</SchemaVisualizer>
+
+			<!-- Visualizzatore Dati (SELECT & DML Diff) -->
 			<TableVisualizer
+				v-else
 				:table-name="dbStore.activeTable"
 				:source-data="dbStore.sourceRows"
 				:result-data="dbStore.results"
 				:matched-ctids="dbStore.matchedCtids"
 				:selected-columns="dbStore.queryMeta?.selectedColumns"
 				:is-select-all="dbStore.queryMeta?.isSelectAll"
+				:dml-diffs="dbStore.dmlDiffs"
+				:statement-type="dbStore.queryMeta?.statementType"
+				:operation-category="dbStore.queryMeta?.operationCategory"
+				:added-columns="addedSchemaColumns"
+				:has-returning="dbStore.queryMeta?.hasReturning"
+				:affected-rows="dbStore.affectedRows"
 			>
 				<template #hint>
 					<div
-						v-if="dbStore.currentError"
-						class="inline-flex items-center gap-2 px-3 py-2 rounded-md text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60"
+						v-if="dbStore.dbError"
+						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1.5"
 					>
-						<AlertCircle :size="14" class="shrink-0" />
-						<span>{{ dbStore.currentError }}</span>
+						<div
+							class="flex items-center justify-between gap-2 flex-wrap"
+						>
+							<div class="flex items-center gap-2 font-bold">
+								<ShieldAlert
+									v-if="
+										dbStore.dbError.violatedConstraintType
+									"
+									:size="14"
+									class="shrink-0"
+								/>
+								<AlertCircle
+									v-else
+									:size="14"
+									class="shrink-0"
+								/>
+								<span
+									v-if="
+										dbStore.dbError.violatedConstraintType
+									"
+								>
+									Vincolo
+									{{
+										dbStore.dbError.violatedConstraintType
+									}}
+									violato (SQLSTATE
+									{{ dbStore.dbError.code }})
+								</span>
+								<span v-else>Errore SQL</span>
+							</div>
+
+							<button
+								v-if="dbStore.dbError.violatedConstraintType"
+								@click="activePanel = 'schema'"
+								class="px-2 py-0.5 rounded text-[11px] font-sans font-semibold bg-red-600 hover:bg-red-500 text-white transition-colors cursor-pointer"
+							>
+								Ispeziona nello Schema →
+							</button>
+						</div>
+						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
+						<p
+							v-if="dbStore.dbError.detail"
+							class="text-[11px] opacity-80"
+						>
+							{{ dbStore.dbError.detail }}
+						</p>
 					</div>
 					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
 						Premi

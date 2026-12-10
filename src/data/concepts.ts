@@ -44,7 +44,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         ('Damiano', 'Admin', true),
         ('Mario', 'User', true),
         ('Luigi', 'User', false),
-        ('Claudia', 'Editor', true);
+        ('Elena', 'Editor', true);
     `,
         starterQuery: "SELECT nome, ruolo FROM utenti WHERE ruolo = 'User' AND attivo = true;",
         summary:
@@ -103,21 +103,126 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         ],
     },
 
-    // --- FASI 2–5: ANTEPRIMA ROADMAP ---
+    // --- FASE 2: 3 LEZIONI PROGRESSIVE ---
     {
-        id: 'ddl-schema-builder',
+        id: 'ddl-basics',
         phase: 2,
         area: 'DDL & Scrittura',
-        title: 'CREATE TABLE, Vincoli e DML (RETURNING)',
-        subtitle: 'Costruzione live dello schema, PK/UNIQUE e Upsert atomico',
-        available: false,
-        defaultTable: 'utenti',
+        title: 'DDL Base: Creare e Modificare Tabelle',
+        subtitle: 'CREATE TABLE, tipi di dato base, ALTER TABLE (ADD / DROP) e DROP TABLE',
+        available: true,
+        defaultTable: 'libri',
         seedSql: '',
-        starterQuery: '',
+        starterQuery: `CREATE TABLE IF NOT EXISTS libri (
+  id SERIAL PRIMARY KEY,
+  titolo VARCHAR(100),
+  autore VARCHAR(60),
+  anno INT
+);`,
         summary:
-            'Visualizzatore interattivo dello scheletro tabella e diff animato su INSERT, UPDATE e DELETE.',
-        challenges: [],
+            'I comandi DDL (Data Definition Language) definiscono lo scheletro del database: CREATE TABLE crea una nuova tabella con le sue colonne, ALTER TABLE ne modifica la struttura e DROP TABLE la elimina.',
+        challenges: [
+            {
+                id: 'ddlb1',
+                prompt: 'Aggiungi una colonna "pagine" di tipo INT alla tabella libri e osservala comparire in verde.',
+                hint: 'ALTER TABLE libri ADD COLUMN pagine INT;',
+            },
+            {
+                id: 'ddlb2',
+                prompt: 'Rimuovi la colonna "anno" dalla tabella libri.',
+                hint: 'ALTER TABLE libri DROP COLUMN anno;',
+            },
+            {
+                id: 'ddlb3',
+                prompt: 'Crea una seconda tabella "autori" con id SERIAL PRIMARY KEY, nome TEXT e nazione VARCHAR(40).',
+                hint: 'CREATE TABLE autori (id SERIAL PRIMARY KEY, nome TEXT, nazione VARCHAR(40));',
+            },
+        ],
     },
+    {
+        id: 'ddl-constraints',
+        phase: 2,
+        area: 'DDL & Scrittura',
+        title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
+        subtitle: 'Proteggere i dati con regole automatiche direttamente in PostgreSQL',
+        available: true,
+        defaultTable: 'studenti',
+        seedSql: '',
+        starterQuery: `CREATE TABLE IF NOT EXISTS studenti (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(100) UNIQUE NOT NULL,
+  nome VARCHAR(60) NOT NULL,
+  eta INT CHECK (eta >= 14),
+  attivo BOOLEAN DEFAULT true
+);`,
+        summary:
+            'I vincoli impediscono di salvare dati sporchi o incoerenti: NOT NULL vieta valori vuoti, UNIQUE impedisce duplicati, CHECK impone regole personalizzate e DEFAULT assegna un valore automatico.',
+        challenges: [
+            {
+                id: 'con1',
+                prompt: 'Prova a inserire uno studente con eta = 10 per violare il vincolo CHECK, poi clicca "Ispeziona nello Schema".',
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('luca@mail.it', 'Luca', 10);",
+            },
+            {
+                id: 'con2',
+                prompt: 'Inserisci uno studente valido (eta = 22) senza passare la colonna "attivo" e osserva il DEFAULT applicato.',
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Sara', 22);",
+            },
+            {
+                id: 'con3',
+                prompt: 'Prova a inserire un altro studente con la stessa email per far scattare il vincolo UNIQUE.',
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Marco', 25);",
+            },
+        ],
+    },
+    {
+        id: 'dml-mutations-returning',
+        phase: 2,
+        area: 'DDL & Scrittura',
+        title: 'DML: INSERT, UPDATE, DELETE e RETURNING',
+        subtitle: 'Diff visivo delle modifiche, MVCC (ctid) e Upsert con ON CONFLICT',
+        available: true,
+        defaultTable: 'magazzino',
+        seedSql: `
+      CREATE TABLE magazzino (
+        id SERIAL PRIMARY KEY,
+        sku VARCHAR(20) UNIQUE NOT NULL,
+        prodotto VARCHAR(60) NOT NULL,
+        quantita INT NOT NULL CHECK (quantita >= 0),
+        prezzo NUMERIC(10, 2) NOT NULL CHECK (prezzo > 0)
+      );
+      INSERT INTO magazzino (sku, prodotto, quantita, prezzo) VALUES
+        ('KEY-01', 'Tastiera Meccanica', 12, 129.00),
+        ('MON-27', 'Monitor 27" 4K', 5, 349.00),
+        ('MOU-02', 'Mouse Ergonomico', 20, 59.50),
+        ('USB-C9', 'Hub USB-C 9-in-1', 0, 39.90);
+    `,
+        starterQuery: `UPDATE magazzino
+SET quantita = quantita + 10, prezzo = 119.00
+WHERE sku = 'KEY-01'
+RETURNING id, sku, quantita, prezzo;`,
+        summary:
+            'I comandi DML modificano i dati esistenti. In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid; RETURNING restituisce subito le righe modificate.',
+        challenges: [
+            {
+                id: 'dml1',
+                prompt: 'Elimina i prodotti esauriti (quantita = 0) restituendo sku e prodotto eliminati.',
+                hint: 'DELETE FROM magazzino WHERE quantita = 0 RETURNING sku, prodotto;',
+            },
+            {
+                id: 'dml2',
+                prompt: "Esegui un Upsert su 'MON-27' che somma 3 unità alla quantità e aggiorna il prezzo a 329.00 se lo SKU esiste già.",
+                hint: "INSERT INTO magazzino (sku, prodotto, quantita, prezzo) VALUES ('MON-27', 'Monitor 27\" 4K', 3, 329.00) ON CONFLICT (sku) DO UPDATE SET quantita = magazzino.quantita + EXCLUDED.quantita, prezzo = EXCLUDED.prezzo RETURNING *;",
+            },
+            {
+                id: 'dml3',
+                prompt: 'Prova a impostare quantita = -5 su un prodotto e osserva come il vincolo CHECK blocca la modifica.',
+                hint: "UPDATE magazzino SET quantita = -5 WHERE sku = 'MOU-02';",
+            },
+        ],
+    },
+
+    // --- FASI 3–5: ANTEPRIMA ROADMAP ---
     {
         id: 'joins-and-fk',
         phase: 3,

@@ -3,14 +3,207 @@ import { ref } from 'vue'
 import {
     initDb,
     executeSql,
+    executeMultiSql,
     resetDatabase,
     fetchSourceWithCtid,
     fetchMatchingCtids,
+    fetchTableSchema,
+    fetchPublicTables,
+    type TableSchema,
 } from '../services/db'
 import { analyzeSql, type QueryMetadata } from '../services/ast'
 import { ROADMAP_CONCEPTS, type ConceptConfig } from '../data/concepts'
 
+export type RowDiffStatus = 'unchanged' | 'inserted' | 'updated' | 'deleted'
+
+export interface CellChange {
+    before: any
+    after: any
+}
+
+export interface RowDiff {
+    status: RowDiffStatus
+    ctid: string
+    previousCtid: string | null
+    row: Record<string, any>
+    changedColumns: Record<string, CellChange>
+}
+
+export type ViolatedConstraintType = 'UNIQUE' | 'NOT NULL' | 'CHECK' | 'FOREIGN KEY' | null
+
+export interface DbErrorInfo {
+    message: string
+    code: string | null
+    detail: string | null
+    constraint: string | null
+    column: string | null
+    violatedConstraintType: ViolatedConstraintType
+}
+
 const INITIAL_CONCEPT = ROADMAP_CONCEPTS[0]!
+
+const mapPostgresErrorType = (code: string | null): ViolatedConstraintType => {
+    switch (code) {
+        case '23505':
+            return 'UNIQUE'
+        case '23502':
+            return 'NOT NULL'
+        case '23514':
+            return 'CHECK'
+        case '23503':
+            return 'FOREIGN KEY'
+        default:
+            return null
+    }
+}
+
+const parseDbError = (err: any): DbErrorInfo => {
+    const code = typeof err?.code === 'string' ? err.code : null
+    return {
+        message: err?.message || 'Errore durante l’esecuzione della query.',
+        code,
+        detail: typeof err?.detail === 'string' ? err.detail : null,
+        constraint: typeof err?.constraint === 'string' ? err.constraint : null,
+        column: typeof err?.column === 'string' ? err.column : null,
+        violatedConstraintType: mapPostgresErrorType(code),
+    }
+}
+
+const buildPrimaryKeySignature = (row: Record<string, any>, pkCols: string[]): string | null => {
+    if (pkCols.length === 0) return null
+    return pkCols.map((col) => JSON.stringify(row[col])).join('::')
+}
+
+const computeCellChanges = (
+    before: Record<string, any>,
+    after: Record<string, any>
+): Record<string, CellChange> => {
+    const changes: Record<string, CellChange> = {}
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+    for (const key of keys) {
+        if (key === '_ctid') continue
+        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+            changes[key] = { before: before[key], after: after[key] }
+        }
+    }
+    return changes
+}
+
+const computeRowDiffs = (
+    beforeRows: Record<string, any>[],
+    afterRows: Record<string, any>[],
+    pkColumns: string[],
+    statementType: string
+): RowDiff[] => {
+    const afterByCtid = new Map<string, Record<string, any>>()
+    for (const r of afterRows) {
+        afterByCtid.set(r._ctid, r)
+    }
+
+    const beforeByCtid = new Map<string, Record<string, any>>()
+    for (const r of beforeRows) {
+        beforeByCtid.set(r._ctid, r)
+    }
+
+    const diffs: RowDiff[] = []
+    const removedCandidates: Record<string, any>[] = []
+    const addedCandidates: Record<string, any>[] = []
+
+    // Passaggio 1: righe con identico _ctid (invariate) vs candidate a modifica/eliminazione/inserimento
+    for (const bRow of beforeRows) {
+        if (afterByCtid.has(bRow._ctid)) {
+            diffs.push({
+                status: 'unchanged',
+                ctid: bRow._ctid,
+                previousCtid: null,
+                row: afterByCtid.get(bRow._ctid)!,
+                changedColumns: {},
+            })
+        } else {
+            removedCandidates.push(bRow)
+        }
+    }
+
+    for (const aRow of afterRows) {
+        if (!beforeByCtid.has(aRow._ctid)) {
+            addedCandidates.push(aRow)
+        }
+    }
+
+    // Passaggio 2: incrocio per Primary Key per rilevare UPDATE (MVCC sposta il ctid)
+    const matchedRemovedIndexes = new Set<number>()
+    const matchedAddedIndexes = new Set<number>()
+
+    if (pkColumns.length > 0 && removedCandidates.length > 0 && addedCandidates.length > 0) {
+        const removedByPk = new Map<string, number>()
+        removedCandidates.forEach((row, idx) => {
+            const sig = buildPrimaryKeySignature(row, pkColumns)
+            if (sig) removedByPk.set(sig, idx)
+        })
+
+        addedCandidates.forEach((aRow, aIdx) => {
+            const sig = buildPrimaryKeySignature(aRow, pkColumns)
+            if (sig && removedByPk.has(sig)) {
+                const bIdx = removedByPk.get(sig)!
+                const bRow = removedCandidates[bIdx]!
+                matchedRemovedIndexes.add(bIdx)
+                matchedAddedIndexes.add(aIdx)
+
+                diffs.push({
+                    status: 'updated',
+                    ctid: aRow._ctid,
+                    previousCtid: bRow._ctid,
+                    row: aRow,
+                    changedColumns: computeCellChanges(bRow, aRow),
+                })
+            }
+        })
+    } else if (
+        statementType === 'update' &&
+        removedCandidates.length === 1 &&
+        addedCandidates.length === 1
+    ) {
+        const bRow = removedCandidates[0]!
+        const aRow = addedCandidates[0]!
+        matchedRemovedIndexes.add(0)
+        matchedAddedIndexes.add(0)
+        diffs.push({
+            status: 'updated',
+            ctid: aRow._ctid,
+            previousCtid: bRow._ctid,
+            row: aRow,
+            changedColumns: computeCellChanges(bRow, aRow),
+        })
+    }
+
+    // Righe rimaste solo nel "prima" -> DELETED (ghost rows)
+    removedCandidates.forEach((bRow, idx) => {
+        if (!matchedRemovedIndexes.has(idx)) {
+            diffs.push({
+                status: 'deleted',
+                ctid: bRow._ctid,
+                previousCtid: bRow._ctid,
+                row: bRow,
+                changedColumns: {},
+            })
+        }
+    })
+
+    // Righe rimaste solo nel "dopo" -> INSERTED
+    addedCandidates.forEach((aRow, idx) => {
+        if (!matchedAddedIndexes.has(idx)) {
+            diffs.push({
+                status: 'inserted',
+                ctid: aRow._ctid,
+                previousCtid: null,
+                row: aRow,
+                changedColumns: {},
+            })
+        }
+    })
+
+    return diffs
+}
 
 export const useDbStore = defineStore('db', () => {
     const isReady = ref(false)
@@ -20,49 +213,131 @@ export const useDbStore = defineStore('db', () => {
     const activeTable = ref<string>(INITIAL_CONCEPT.defaultTable)
     const activeQuery = ref<string>(INITIAL_CONCEPT.starterQuery)
 
+    const publicTables = ref<string[]>([])
+    const activeSchema = ref<TableSchema | null>(null)
+    const previousSchema = ref<TableSchema | null>(null)
+
     const sourceRows = ref<any[]>([])
     const results = ref<any[]>([])
     const matchedCtids = ref<Set<string>>(new Set())
+    const dmlDiffs = ref<RowDiff[]>([])
+    const affectedRows = ref<number | null>(null)
+
     const currentError = ref<string | null>(null)
+    const dbError = ref<DbErrorInfo | null>(null)
     const queryMeta = ref<QueryMetadata | null>(null)
 
-    const refreshSource = async () => {
-        sourceRows.value = await fetchSourceWithCtid(activeTable.value)
+    const clearError = () => {
+        currentError.value = null
+        dbError.value = null
+    }
+
+    const setError = (info: DbErrorInfo) => {
+        dbError.value = info
+        currentError.value = info.message
+    }
+
+    const refreshCatalogAndSource = async (tableName: string) => {
+        publicTables.value = await fetchPublicTables()
+        const exists = publicTables.value.includes(tableName)
+        if (exists) {
+            activeSchema.value = await fetchTableSchema(tableName)
+            sourceRows.value = await fetchSourceWithCtid(tableName)
+        } else {
+            activeSchema.value = null
+            sourceRows.value = []
+        }
     }
 
     const runQuery = async (sqlString: string) => {
         if (!isReady.value) return
 
         const { meta, error } = analyzeSql(sqlString)
-        if (error) {
-            currentError.value = error
+        if (error || !meta) {
+            setError({
+                message: error || 'Errore di parsing SQL.',
+                code: null,
+                detail: null,
+                constraint: null,
+                column: null,
+                violatedConstraintType: null,
+            })
             results.value = []
             matchedCtids.value = new Set()
+            dmlDiffs.value = []
+            affectedRows.value = null
             queryMeta.value = null
             return
         }
 
         queryMeta.value = meta
+        const targetTable = meta.tables[0] || activeTable.value
+
+        // Snapshot preventivo per diff DDL / DML
+        let beforeRows: Record<string, any>[] = []
+        let beforeSchema: TableSchema | null = null
+
+        if (meta.operationCategory === 'dml' || meta.operationCategory === 'ddl') {
+            try {
+                beforeSchema = await fetchTableSchema(targetTable)
+                if (meta.operationCategory === 'dml' && beforeSchema) {
+                    beforeRows = await fetchSourceWithCtid(targetTable)
+                }
+            } catch {
+                beforeRows = []
+                beforeSchema = null
+            }
+        }
 
         try {
-            const targetTable = meta?.tables[0] || activeTable.value
-            activeTable.value = targetTable
+            let queryRows: any[] = []
+            let queryAffected: number | null = null
 
-            const res = await executeSql(sqlString)
-            results.value = res.rows
-            await refreshSource()
-
-            if (meta?.statementType === 'select') {
-                matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
+            if (meta.isMultiStatement) {
+                await executeMultiSql(sqlString)
             } else {
-                matchedCtids.value = new Set()
+                const res = await executeSql(sqlString)
+                queryRows = res.rows || []
+                queryAffected = typeof res.affectedRows === 'number' ? res.affectedRows : null
             }
 
-            currentError.value = null
+            clearError()
+            results.value = queryRows
+            affectedRows.value = queryAffected
+
+            if (meta.statementType === 'drop table') {
+                previousSchema.value = beforeSchema
+                dmlDiffs.value = []
+                matchedCtids.value = new Set()
+                publicTables.value = await fetchPublicTables()
+                if (targetTable === activeTable.value) {
+                    activeSchema.value = null
+                    sourceRows.value = []
+                }
+                return
+            }
+
+            activeTable.value = targetTable
+            previousSchema.value = meta.operationCategory === 'ddl' ? beforeSchema : null
+            await refreshCatalogAndSource(targetTable)
+
+            if (meta.statementType === 'select') {
+                dmlDiffs.value = []
+                matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
+            } else if (meta.operationCategory === 'dml') {
+                matchedCtids.value = new Set()
+                const pkCols = activeSchema.value?.primaryKeyColumns || beforeSchema?.primaryKeyColumns || []
+                dmlDiffs.value = computeRowDiffs(beforeRows, sourceRows.value, pkCols, meta.statementType)
+            } else {
+                matchedCtids.value = new Set()
+                dmlDiffs.value = []
+            }
         } catch (err: any) {
-            currentError.value = err.message
+            setError(parseDbError(err))
             results.value = []
             matchedCtids.value = new Set()
+            dmlDiffs.value = []
+            affectedRows.value = null
         }
     }
 
@@ -75,7 +350,7 @@ export const useDbStore = defineStore('db', () => {
             isReady.value = true
             await runQuery(activeQuery.value)
         } catch (err: any) {
-            currentError.value = 'Errore DB: ' + err.message
+            setError(parseDbError(err))
         } finally {
             isBooting.value = false
         }
@@ -87,6 +362,9 @@ export const useDbStore = defineStore('db', () => {
         activeConcept.value = concept
         activeTable.value = concept.defaultTable
         activeQuery.value = concept.starterQuery
+        previousSchema.value = null
+        dmlDiffs.value = []
+        affectedRows.value = null
 
         if (!isReady.value) {
             await bootDatabase()
@@ -97,7 +375,7 @@ export const useDbStore = defineStore('db', () => {
             await resetDatabase(concept.seedSql)
             await runQuery(concept.starterQuery)
         } catch (err: any) {
-            currentError.value = 'Errore Caricamento Concetto: ' + err.message
+            setError(parseDbError(err))
         }
     }
 
@@ -106,11 +384,14 @@ export const useDbStore = defineStore('db', () => {
         try {
             activeTable.value = activeConcept.value.defaultTable
             activeQuery.value = activeConcept.value.starterQuery
+            previousSchema.value = null
+            dmlDiffs.value = []
+            affectedRows.value = null
             await resetDatabase(activeConcept.value.seedSql)
             await runQuery(activeConcept.value.starterQuery)
-            currentError.value = null
+            clearError()
         } catch (err: any) {
-            currentError.value = 'Errore Reset: ' + err.message
+            setError(parseDbError(err))
         }
     }
 
@@ -120,10 +401,16 @@ export const useDbStore = defineStore('db', () => {
         activeConcept,
         activeTable,
         activeQuery,
+        publicTables,
+        activeSchema,
+        previousSchema,
         sourceRows,
         results,
         matchedCtids,
+        dmlDiffs,
+        affectedRows,
         currentError,
+        dbError,
         queryMeta,
         bootDatabase,
         loadConcept,
