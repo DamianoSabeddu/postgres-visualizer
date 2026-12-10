@@ -565,12 +565,136 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
         conceptId: 'ddl-basics',
         phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
         title: 'Struttura (DDL): Creare e Modificare Tabelle',
-        subtitle: 'Impara i comandi di Struttura (DDL — Data Definition Language) per progettare lo scheletro del database: creare una tabella, aggiungere o rimuovere colonne ed eliminarla.',
+        subtitle: 'Impara i comandi di Struttura (DDL — Data Definition Language) per progettare lo scheletro del database: scegliere i tipi di dato, creare una tabella, aggiungere o rimuovere colonne ed eliminarla.',
         concepts: [
+            {
+                id: 'data-types',
+                label: 'Tipi di Dato',
+                title: '1. Tipi di Dato — Scegliere il contenitore giusto',
+                explanation:
+                    'Prima di creare una tabella, a ogni colonna va assegnato un tipo di dato: indica a PostgreSQL quali valori sono ammessi e con quale precisione salvarli. I 5 tipi essenziali sono INT, NUMERIC(p,s), VARCHAR(n) / TEXT, BOOLEAN e TIMESTAMPTZ.',
+                anatomyTitle: 'Anatomia dei 5 Tipi di Dato essenziali',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            { id: 'dt-cmd', code: 'CREATE TABLE articoli', role: 'Definizione tabella', description: 'Ogni colonna dichiara nome + tipo di dato rigido.', color: 'emerald' },
+                        ],
+                        suffix: ' (',
+                    },
+                    {
+                        indent: 1,
+                        tokens: [
+                            { id: 'dt-qta', code: 'quantita', role: 'Colonna numerica', description: 'Numero di pezzi in magazzino.', color: 'slate' },
+                            { id: 'dt-int', code: 'INT', role: 'Numero intero', description: 'Numeri interi senza decimali (es. 0, 12, 2026). Occupa 4 byte.', color: 'sky' },
+                        ],
+                        suffix: ',',
+                    },
+                    {
+                        indent: 1,
+                        tokens: [
+                            { id: 'dt-prz', code: 'prezzo', role: 'Colonna importo', description: 'Prezzo unitario con centesimi esatti.', color: 'slate' },
+                            { id: 'dt-num', code: 'NUMERIC(10, 2)', role: 'Decimale esatto', description: 'Fino a 10 cifre totali di cui 2 decimali. Usalo sempre per prezzi e soldi (mai float) per evitare errori di arrotondamento.', color: 'amber' },
+                        ],
+                        suffix: ',',
+                    },
+                    {
+                        indent: 1,
+                        tokens: [
+                            { id: 'dt-cod', code: 'codice', role: 'Testo limitato', description: 'Codice breve a lunghezza controllata.', color: 'slate' },
+                            { id: 'dt-vc', code: 'VARCHAR(10)', role: 'Testo max n caratteri', description: 'Impone un limite massimo di 10 caratteri. In PostgreSQL ha le stesse prestazioni di TEXT.', color: 'purple' },
+                            { id: 'dt-note', code: 'note TEXT', role: 'Testo senza limite', description: 'Stringa di lunghezza arbitraria: in PostgreSQL è la scelta predefinita quando non serve un tetto massimo.', color: 'purple' },
+                        ],
+                        suffix: ',',
+                    },
+                    {
+                        indent: 1,
+                        tokens: [
+                            { id: 'dt-disp', code: 'disponibile', role: 'Stato binario', description: 'Indica se il prodotto è acquistabile.', color: 'slate' },
+                            { id: 'dt-bool', code: 'BOOLEAN', role: 'Vero / Falso', description: 'Accetta solo true, false (oppure NULL se non è NOT NULL).', color: 'emerald' },
+                        ],
+                        suffix: ',',
+                    },
+                    {
+                        indent: 1,
+                        tokens: [
+                            { id: 'dt-ts-col', code: 'creato_il', role: 'Data e ora', description: 'Istante di creazione del record.', color: 'slate' },
+                            { id: 'dt-ts', code: 'TIMESTAMPTZ', role: 'Timestamp con fuso orario', description: 'Salva data e ora in UTC convertendole automaticamente nel fuso del client: sempre preferibile a TIMESTAMP.', color: 'sky' },
+                        ],
+                    },
+                    { tokens: [], suffix: ');' },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Mappa dei 5 tipi essenziali',
+                        caption: 'Ogni colonna accetta solo valori del proprio tipo: NUMERIC(10,2) garantisce precisione sui prezzi, VARCHAR(10) impone un tetto di 10 caratteri mentre TEXT è libero, e TIMESTAMPTZ salva sempre il fuso orario.',
+                        commandSql: 'CREATE TABLE articoli (quantita INT, prezzo NUMERIC(10,2), codice VARCHAR(10), note TEXT, disponibile BOOLEAN, creato_il TIMESTAMPTZ);',
+                        scene: {
+                            kind: 'schema-skeleton',
+                            tableName: 'articoli',
+                            columns: [
+                                { name: 'quantita', type: 'INT', placeholder: '42', status: 'added' },
+                                { name: 'prezzo', type: 'NUMERIC(10,2)', placeholder: '19.90', status: 'added' },
+                                { name: 'codice', type: 'VARCHAR(10)', placeholder: "'SKU-01' (max 10)", status: 'added' },
+                                { name: 'note', type: 'TEXT', placeholder: "'Testo libero…'", status: 'added' },
+                                { name: 'disponibile', type: 'BOOLEAN', placeholder: 'true / false', status: 'added' },
+                                { name: 'creato_il', type: 'TIMESTAMPTZ', placeholder: '2026-03-15 10:30+01', status: 'added' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · Controllo del tipo in ingresso',
+                        caption: 'I tipi di dato sono la prima linea di difesa: se provi a scrivere testo in una colonna INT, PostgreSQL rifiuta subito la query senza toccare la tabella.',
+                        commandSql: "INSERT INTO articoli (quantita, prezzo, codice, disponibile) VALUES ('dodici', 19.90, 'SKU-01', true);",
+                        scene: {
+                            kind: 'constraint-gate',
+                            tableName: 'articoli',
+                            incomingValues: [
+                                { col: 'quantita', val: "'dodici'", highlight: 'error' },
+                                { col: 'prezzo', val: '19.90', highlight: 'ok' },
+                                { col: 'codice', val: 'SKU-01', highlight: 'ok' },
+                                { col: 'disponibile', val: 'true', highlight: 'ok' },
+                            ],
+                            ruleLabel: 'TIPO INT (quantita)',
+                            verdict: 'block',
+                            sqlState: '22P02',
+                            reason: 'Sintassi non valida per il tipo integer: "dodici" è testo, non un numero intero.',
+                            existingColumns: ['quantita', 'prezzo', 'codice', 'disponibile'],
+                            existingRows: [],
+                        },
+                    },
+                    {
+                        badge: 'Step 3 · Valori compatibili e salvataggio',
+                        caption: 'Quando ogni valore combacia con il tipo della colonna (incluso NOW() per TIMESTAMPTZ), la riga entra pulita. Ricorda: in Postgres VARCHAR(n) e TEXT hanno le stesse prestazioni.',
+                        commandSql: "INSERT INTO articoli (quantita, prezzo, codice, note, disponibile, creato_il) VALUES (12, 19.90, 'SKU-01', 'Edizione 2026', true, NOW());",
+                        scene: {
+                            kind: 'constraint-gate',
+                            tableName: 'articoli',
+                            incomingValues: [
+                                { col: 'quantita', val: '12', highlight: 'ok' },
+                                { col: 'prezzo', val: '19.90', highlight: 'ok' },
+                                { col: 'codice', val: 'SKU-01', highlight: 'ok' },
+                                { col: 'note', val: 'Edizione 2026', highlight: 'ok' },
+                                { col: 'disponibile', val: 'true', highlight: 'ok' },
+                                { col: 'creato_il', val: 'NOW() (auto)', highlight: 'auto' },
+                            ],
+                            ruleLabel: 'Controllo Tipi Superato',
+                            verdict: 'pass',
+                            reason: 'Tutti i valori rispettano il tipo dichiarato: la riga viene salvata con precisione esatta.',
+                            existingColumns: ['quantita', 'prezzo', 'codice', 'disponibile', 'creato_il'],
+                            existingRows: [
+                                {
+                                    cells: { quantita: '12', prezzo: '19.90', codice: 'SKU-01', disponibile: 'true', creato_il: '2026-03-15 10:30+01' },
+                                    highlight: 'inserted',
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
             {
                 id: 'create',
                 label: 'CREATE TABLE',
-                title: '1. CREATE TABLE — Costruire lo scheletro',
+                title: '2. CREATE TABLE — Costruire lo scheletro',
                 explanation:
                     'Prima di inserire qualsiasi dato, devi definire la forma del contenitore: il nome della tabella, il nome di ogni colonna e il tipo di dato che può ospitare.',
                 anatomyTitle: 'Anatomia di un CREATE TABLE',
@@ -663,7 +787,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'add-col',
                 label: 'ADD COLUMN',
-                title: '2. ALTER TABLE ADD COLUMN — Aggiungere una colonna',
+                title: '3. ALTER TABLE ADD COLUMN — Aggiungere una colonna',
                 explanation:
                     'Se un progetto evolve e serve un nuovo campo su una tabella già creata, non si rilancia CREATE TABLE: si modifica lo schema vivo con ALTER TABLE.',
                 anatomyTitle: 'Anatomia di ADD COLUMN',
@@ -734,7 +858,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'drop-col',
                 label: 'DROP COLUMN',
-                title: '3. ALTER TABLE DROP COLUMN — Rimuovere una colonna',
+                title: '4. ALTER TABLE DROP COLUMN — Rimuovere una colonna',
                 explanation:
                     'Quando una colonna non serve più, DROP COLUMN la rimuove dallo schema insieme a tutti i valori contenuti in quella colonna.',
                 anatomyTitle: 'Anatomia di DROP COLUMN',
@@ -784,7 +908,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'drop-table',
                 label: 'DROP TABLE',
-                title: '4. DROP TABLE — Eliminare l’intera tabella',
+                title: '5. DROP TABLE — Eliminare l’intera tabella',
                 explanation:
                     'A differenza di DELETE (che svuota solo le righe), DROP TABLE cancella sia tutti i dati sia la definizione stessa della tabella dal database.',
                 anatomyTitle: 'Anatomia di DROP TABLE',
@@ -828,6 +952,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             },
         ],
         summaryItems: [
+            { command: 'INT / NUMERIC / VARCHAR / TEXT / BOOLEAN / TIMESTAMPTZ', effect: 'Definiscono il tipo e la precisione dei valori ammessi in ogni colonna.' },
             { command: 'CREATE TABLE nome (...)', effect: 'Crea una nuova tabella vuota con colonne e tipi.' },
             { command: 'ALTER TABLE ... ADD COLUMN', effect: 'Aggiunge una nuova colonna senza perdere i dati esistenti.' },
             { command: 'ALTER TABLE ... DROP COLUMN', effect: 'Rimuove definitivamente una singola colonna.' },
@@ -844,12 +969,116 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
         conceptId: 'ddl-constraints',
         phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
         title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
-        subtitle: 'Trasforma PostgreSQL in un guardiano automatico che respinge dati incompleti, duplicati o fuori regola.',
+        subtitle: 'Trasforma PostgreSQL in un guardiano automatico che identifica ogni riga (PRIMARY KEY) e respinge dati incompleti, duplicati o fuori regola.',
         concepts: [
+            {
+                id: 'primary-key-identity',
+                label: 'PK & IDENTITY',
+                title: '1. PRIMARY KEY, SERIAL e IDENTITY — Identificare ogni riga',
+                explanation:
+                    'La PRIMARY KEY (Chiave Primaria) identifica in modo univoco ogni riga della tabella: equivale a UNIQUE + NOT NULL. Per generare ID automatici si usava SERIAL (scorciatoia storica di Postgres), mentre lo standard SQL moderno consigliato è GENERATED ALWAYS AS IDENTITY. Quando l’unicità dipende da due colonne insieme, si usa una PK composita.',
+                anatomyTitle: 'Anatomia: PK con SERIAL, IDENTITY e PK Composita',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            { id: 'pk-ser', code: 'id SERIAL', role: 'Auto-incremento storico', description: 'Scorciatoia classica di PostgreSQL basata su una sequenza. Permette ancora di inserire un id manuale per errore.', color: 'slate' },
+                            { id: 'pk-1', code: 'PRIMARY KEY', role: 'Chiave Primaria', description: 'Vincolo che unisce UNIQUE + NOT NULL: vieta sia duplicati sia valori vuoti sull’identificativo della riga.', color: 'amber' },
+                        ],
+                        suffix: ' -- sintassi classica',
+                    },
+                    {
+                        tokens: [
+                            { id: 'pk-id-col', code: 'id INT', role: 'Tipo intero esplicito', description: 'Colonna numerica gestita dal motore.', color: 'slate' },
+                            { id: 'pk-ident', code: 'GENERATED ALWAYS AS IDENTITY', role: 'Standard SQL moderno', description: 'Consigliato in PostgreSQL 10+: genera 1, 2, 3… e impedisce di sovrascrivere manualmente l’ID per errore (esiste anche GENERATED BY DEFAULT se vuoi consentire override).', color: 'sky' },
+                            { id: 'pk-2', code: 'PRIMARY KEY', role: 'Chiave Primaria', description: 'Garantisce unicità e crea automaticamente un indice univoco.', color: 'amber' },
+                        ],
+                        suffix: ' -- consigliata',
+                    },
+                    {
+                        tokens: [
+                            { id: 'pk-comp', code: 'PRIMARY KEY (studente_id, corso_id)', role: 'PK Composita (2 colonne)', description: 'Rende unica la coppia di colonne: lo stesso studente può iscriversi a più corsi, ma mai due volte allo stesso corso.', color: 'purple' },
+                        ],
+                        suffix: ' -- chiave su più colonne',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · PK singola con IDENTITY (vs SERIAL)',
+                        caption: 'PRIMARY KEY unisce UNIQUE + NOT NULL (icona chiave gialla). GENERATED ALWAYS AS IDENTITY è l’alternativa SQL moderna a SERIAL: gestisce da sola il contatore e impedisce inserimenti manuali accidentali sull’ID.',
+                        commandSql: 'CREATE TABLE studenti (id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, nome VARCHAR(60) NOT NULL);',
+                        scene: {
+                            kind: 'schema-skeleton',
+                            tableName: 'studenti',
+                            columns: [
+                                { name: 'id', type: 'INT IDENTITY', isPk: true, placeholder: 'Auto 1, 2, 3…', status: 'added' },
+                                { name: 'nome', type: 'VARCHAR(60)', placeholder: 'obbligatorio' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · La PK blocca duplicati e NULL (es. con SERIAL)',
+                        caption: 'Con SERIAL (o GENERATED BY DEFAULT AS IDENTITY) Postgres accetta un id passato a mano, ma lo scudo PRIMARY KEY blocca subito id = 1 duplicato (e qualsiasi NULL). Con GENERATED ALWAYS AS IDENTITY l’id esplicito verrebbe bloccato ancora prima.',
+                        commandSql: "INSERT INTO studenti (id, nome) VALUES (1, 'Marco'); -- su tabella con id SERIAL PRIMARY KEY",
+                        scene: {
+                            kind: 'constraint-gate',
+                            tableName: 'studenti',
+                            incomingValues: [
+                                { col: 'id', val: '1', highlight: 'error' },
+                                { col: 'nome', val: 'Marco' },
+                            ],
+                            ruleLabel: 'PRIMARY KEY (id)',
+                            verdict: 'block',
+                            sqlState: '23505',
+                            reason: 'Chiave primaria duplicata: id = 1 appartiene già a Sara. Inoltre una PRIMARY KEY non accetta mai NULL.',
+                            existingColumns: ['id', 'nome'],
+                            existingRows: [
+                                { cells: { id: '1', nome: 'Sara' }, highlight: 'conflict' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 3 · Chiave Primaria Composita (2 colonne)',
+                        caption: 'Nelle tabelle di associazione (es. studenti iscritti ai corsi) spesso non serve un id fittizio: la PK composita protegge la coppia (studente_id, corso_id), entrambe marcate con la chiave.',
+                        commandSql: 'CREATE TABLE iscrizioni (studente_id INT, corso_id INT, data_iscrizione DATE, PRIMARY KEY (studente_id, corso_id));',
+                        scene: {
+                            kind: 'schema-skeleton',
+                            tableName: 'iscrizioni',
+                            columns: [
+                                { name: 'studente_id', type: 'INT', isPk: true, placeholder: 'parte 1 PK', status: 'modified' },
+                                { name: 'corso_id', type: 'INT', isPk: true, placeholder: 'parte 2 PK', status: 'modified' },
+                                { name: 'data_iscrizione', type: 'DATE', placeholder: '2026-03-15' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 4 · Come ragiona la PK composita',
+                        caption: 'Con una PK composita i singoli valori possono ripetersi (studente_id = 1 appare su corsi diversi 101 e 102), ma la coppia (1, 101) non può mai essere inserita due volte.',
+                        commandSql: "INSERT INTO iscrizioni (studente_id, corso_id, data_iscrizione) VALUES (1, 101, '2026-03-20');",
+                        scene: {
+                            kind: 'constraint-gate',
+                            tableName: 'iscrizioni',
+                            incomingValues: [
+                                { col: 'studente_id', val: '1', highlight: 'error' },
+                                { col: 'corso_id', val: '101', highlight: 'error' },
+                                { col: 'data_iscrizione', val: '2026-03-20' },
+                            ],
+                            ruleLabel: 'PRIMARY KEY (studente_id, corso_id)',
+                            verdict: 'block',
+                            sqlState: '23505',
+                            reason: 'La coppia (1, 101) esiste già! Lo studente 1 può iscriversi al corso 102, ma non due volte allo stesso corso 101.',
+                            existingColumns: ['studente_id', 'corso_id', 'data_iscrizione'],
+                            existingRows: [
+                                { cells: { studente_id: '1', corso_id: '101', data_iscrizione: '2026-03-10' }, highlight: 'conflict' },
+                                { cells: { studente_id: '1', corso_id: '102', data_iscrizione: '2026-03-12' }, highlight: 'normal' },
+                            ],
+                        },
+                    },
+                ],
+            },
             {
                 id: 'not-null-default',
                 label: 'NOT NULL & DEFAULT',
-                title: '1. NOT NULL e DEFAULT — Obbligatori e Valori Automatici',
+                title: '2. NOT NULL e DEFAULT — Obbligatori e Valori Automatici',
                 explanation:
                     'NOT NULL vieta di lasciare una colonna vuota; DEFAULT riempie automaticamente la colonna quando non passi un valore durante l’INSERT.',
                 anatomyTitle: 'Anatomia di NOT NULL e DEFAULT',
@@ -919,7 +1148,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'unique',
                 label: 'UNIQUE',
-                title: '2. UNIQUE — Vietare i Duplicati',
+                title: '3. UNIQUE — Vietare i Duplicati',
                 explanation:
                     'UNIQUE impedisce che due righe abbiano lo stesso valore in una colonna (come email o codice fiscale), creando automaticamente un indice univoco.',
                 anatomyTitle: 'Anatomia di UNIQUE',
@@ -981,7 +1210,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'check',
                 label: 'CHECK',
-                title: '3. CHECK — Regole Personalizzate sui Valori',
+                title: '4. CHECK — Regole Personalizzate sui Valori',
                 explanation:
                     'CHECK permette di scrivere una condizione logica direttamente nello schema (es. eta >= 14 o prezzo > 0): ogni scrittura che la viola viene respinta.',
                 anatomyTitle: 'Anatomia di CHECK',
@@ -1043,6 +1272,8 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             },
         ],
         summaryItems: [
+            { command: 'GENERATED ALWAYS AS IDENTITY PRIMARY KEY', effect: 'Chiave primaria auto-incrementale moderna (alternativa SQL a SERIAL): garantisce UNIQUE + NOT NULL.' },
+            { command: 'PRIMARY KEY (col1, col2)', effect: 'Chiave primaria composita: vieta duplicati sulla combinazione di più colonne.' },
             { command: 'NOT NULL', effect: 'Impedisce valori mancanti (errore 23502).' },
             { command: 'DEFAULT valore', effect: 'Compila la colonna in automatico se omessa.' },
             { command: 'UNIQUE', effect: 'Vieta duplicati nella colonna (errore 23505).' },

@@ -120,7 +120,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
   anno INT
 );`,
         summary:
-            'I comandi di Struttura — chiamati DDL (Data Definition Language) — definiscono lo scheletro del database: CREATE TABLE crea una nuova tabella con le sue colonne, ALTER TABLE ne modifica la struttura e DROP TABLE la elimina.',
+            'I comandi di Struttura — chiamati DDL (Data Definition Language) — definiscono lo scheletro del database: si parte dalla scelta dei tipi di dato (INT, NUMERIC, VARCHAR/TEXT, BOOLEAN, TIMESTAMPTZ), poi CREATE TABLE crea una nuova tabella, ALTER TABLE ne modifica la struttura e DROP TABLE la elimina.',
         challenges: [
             {
                 id: 'ddlb1',
@@ -156,7 +156,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
   attivo BOOLEAN DEFAULT true
 );`,
         summary:
-            'I vincoli impediscono di salvare dati sporchi o incoerenti: NOT NULL vieta valori vuoti, UNIQUE impedisce duplicati, CHECK impone regole personalizzate e DEFAULT assegna un valore automatico.',
+            'I vincoli impediscono di salvare dati sporchi o incoerenti: PRIMARY KEY (singola con SERIAL / GENERATED ALWAYS AS IDENTITY o composita su più colonne) identifica ogni riga, NOT NULL vieta valori vuoti, UNIQUE impedisce duplicati, CHECK impone regole personalizzate e DEFAULT assegna un valore automatico.',
         challenges: [
             {
                 id: 'con1',
@@ -172,6 +172,11 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 'con3',
                 prompt: 'Prova a inserire un altro studente con la stessa email per far scattare il vincolo UNIQUE.',
                 hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Marco', 25);",
+            },
+            {
+                id: 'con4',
+                prompt: 'Crea una tabella "iscrizioni" con PRIMARY KEY composita su (studente_id, corso_id) e prova a inserire due volte la coppia (1, 101) per vedere il blocco.',
+                hint: 'Prima esegui: CREATE TABLE iscrizioni (studente_id INT, corso_id INT, PRIMARY KEY (studente_id, corso_id)); poi esegui due volte: INSERT INTO iscrizioni (studente_id, corso_id) VALUES (1, 101);',
             },
         ],
     },
