@@ -1,7 +1,32 @@
+import type { TableSchema } from '../services/db'
+
+export interface ValidationContext {
+    rows: Record<string, any>[]
+    fields: string[]
+    schema: TableSchema | null
+    tables: string[]
+    lastErrorSqlState: string | null
+    lastSql: string
+    sourceRows: Record<string, any>[]
+}
+
 export interface ConceptChallenge {
     id: string
     prompt: string
     hint: string
+    validate?: (ctx: ValidationContext) => boolean
+}
+
+const sameSortedStrings = (actual: string[], expected: string[]): boolean => {
+    if (actual.length !== expected.length) return false
+    const a = [...actual].sort()
+    const b = [...expected].sort()
+    return a.every((val, idx) => val === b[idx])
+}
+
+const sameExactStrings = (actual: string[], expected: string[]): boolean => {
+    if (actual.length !== expected.length) return false
+    return actual.every((val, idx) => val === expected[idx])
 }
 
 export interface ConceptConfig {
@@ -54,11 +79,24 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 'c1',
                 prompt: "Estrai solo i nomi degli utenti che NON hanno ruolo 'User'.",
                 hint: "Usa l'operatore <> oppure != nella clausola WHERE.",
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!sameExactStrings(ctx.fields, ['nome'])) return false
+                    const names = ctx.rows.map((r) => String(r.nome))
+                    return sameSortedStrings(names, ['Damiano', 'Elena'])
+                },
             },
             {
                 id: 'c2',
                 prompt: 'Trova tutti i campi degli utenti il cui nome contiene la lettera "i" (case-insensitive).',
                 hint: "In PostgreSQL usa nome ILIKE '%i%'.",
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    const requiredFields = ['id', 'nome', 'ruolo', 'attivo']
+                    if (!requiredFields.every((f) => ctx.fields.includes(f))) return false
+                    const names = ctx.rows.map((r) => String(r.nome))
+                    return sameSortedStrings(names, ['Damiano', 'Luigi', 'Mario'])
+                },
             },
         ],
     },
@@ -94,11 +132,23 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 'p1',
                 prompt: 'Seleziona nome e categoria dei prodotti che non hanno alcuno sconto applicato.',
                 hint: 'Filtra con sconto IS NULL.',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!sameSortedStrings(ctx.fields, ['nome', 'categoria'])) return false
+                    const names = ctx.rows.map((r) => String(r.nome))
+                    return sameSortedStrings(names, ['Monitor 27" 4K', 'Mouse Ergonomico'])
+                },
             },
             {
                 id: 'p2',
                 prompt: "Mostra tutti i prodotti nelle categorie 'Software' o 'Formazione'.",
                 hint: "Usa categoria IN ('Software', 'Formazione').",
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!ctx.fields.includes('nome')) return false
+                    const names = ctx.rows.map((r) => String(r.nome))
+                    return sameSortedStrings(names, ['Corso SQL Avanzato', 'Licenza IDE Pro'])
+                },
             },
         ],
     },
@@ -135,16 +185,51 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 's1',
                 prompt: 'Ordina tutti i prodotti per valutazione decrescente, spingendo in fondo i prodotti senza valutazione (NULL).',
                 hint: 'SELECT prodotto, valutazione FROM catalogo ORDER BY valutazione DESC NULLS LAST;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!ctx.fields.includes('prodotto') || !ctx.fields.includes('valutazione')) {
+                        return false
+                    }
+                    if (ctx.rows.length !== 6) return false
+                    const [r0, r1, r2, r3, r4, r5] = ctx.rows
+                    if (!r0 || !r1 || !r2 || !r3 || !r4 || !r5) return false
+                    const midProducts = [String(r2.prodotto), String(r3.prodotto)]
+                    return (
+                        r0.prodotto === 'Trepiede Pro' &&
+                        Number(r0.valutazione) === 4.9 &&
+                        r1.prodotto === 'Cuffie Studio' &&
+                        Number(r1.valutazione) === 4.8 &&
+                        sameSortedStrings(midProducts, ['Microfono USB', 'Speaker Mini']) &&
+                        Number(r2.valutazione) === 4.5 &&
+                        Number(r3.valutazione) === 4.5 &&
+                        r4.prodotto === 'Lampada LED' &&
+                        Number(r4.valutazione) === 4.2 &&
+                        r5.prodotto === 'Webcam 4K' &&
+                        r5.valutazione === null
+                    )
+                },
             },
             {
                 id: 's2',
                 prompt: 'Mostra la seconda pagina di prodotti ordinati dal più costoso al più economico (2 prodotti per pagina).',
                 hint: 'SELECT prodotto, prezzo FROM catalogo ORDER BY prezzo DESC LIMIT 2 OFFSET 2;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!ctx.fields.includes('prodotto')) return false
+                    const products = ctx.rows.map((r) => String(r.prodotto))
+                    return sameExactStrings(products, ['Microfono USB', 'Speaker Mini'])
+                },
             },
             {
                 id: 's3',
                 prompt: 'Estrai l’elenco delle categorie uniche presenti nel catalogo, ordinate alfabeticamente dalla A alla Z.',
                 hint: 'SELECT DISTINCT categoria FROM catalogo ORDER BY categoria ASC;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!sameExactStrings(ctx.fields, ['categoria'])) return false
+                    const categories = ctx.rows.map((r) => String(r.categoria))
+                    return sameExactStrings(categories, ['Accessori', 'Audio', 'Video'])
+                },
             },
         ],
     },
@@ -172,16 +257,44 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 'ddlb1',
                 prompt: 'Aggiungi una colonna "pagine" di tipo INT alla tabella libri e osservala comparire in verde.',
                 hint: 'ALTER TABLE libri ADD COLUMN pagine INT;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (ctx.schema?.tableName !== 'libri') return false
+                    return ctx.schema.columns.some(
+                        (c) => c.name === 'pagine' && c.dataType.toLowerCase().includes('int')
+                    )
+                },
             },
             {
                 id: 'ddlb2',
                 prompt: 'Rimuovi la colonna "anno" dalla tabella libri.',
                 hint: 'ALTER TABLE libri DROP COLUMN anno;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (ctx.schema?.tableName !== 'libri') return false
+                    return !ctx.schema.columns.some((c) => c.name === 'anno')
+                },
             },
             {
                 id: 'ddlb3',
                 prompt: 'Crea una seconda tabella "autori" con id SERIAL PRIMARY KEY, nome TEXT e nazione VARCHAR(40).',
                 hint: 'CREATE TABLE autori (id SERIAL PRIMARY KEY, nome TEXT, nazione VARCHAR(40));',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!ctx.tables.includes('autori') || ctx.schema?.tableName !== 'autori') {
+                        return false
+                    }
+                    const idCol = ctx.schema.columns.find((c) => c.name === 'id')
+                    const nomeCol = ctx.schema.columns.find((c) => c.name === 'nome')
+                    const nazioneCol = ctx.schema.columns.find((c) => c.name === 'nazione')
+                    return Boolean(
+                        idCol?.isPrimaryKey &&
+                            nomeCol &&
+                            nomeCol.dataType.toLowerCase() === 'text' &&
+                            nazioneCol &&
+                            nazioneCol.dataType.toLowerCase().includes('character varying')
+                    )
+                },
             },
         ],
     },
@@ -208,21 +321,44 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                 id: 'con1',
                 prompt: 'Prova a inserire uno studente con eta = 10 per violare il vincolo CHECK, poi clicca "Ispeziona nello Schema".',
                 hint: "INSERT INTO studenti (email, nome, eta) VALUES ('luca@mail.it', 'Luca', 10);",
+                validate: (ctx) =>
+                    ctx.lastErrorSqlState === '23514' &&
+                    /\binsert\b/i.test(ctx.lastSql) &&
+                    /\bstudenti\b/i.test(ctx.lastSql),
             },
             {
                 id: 'con2',
                 prompt: 'Inserisci uno studente valido (eta = 22) senza passare la colonna "attivo" e osserva il DEFAULT applicato.',
                 hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Sara', 22);",
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (ctx.schema?.tableName !== 'studenti') return false
+                    if (!/\binsert\s+into\s+"?studenti"?/i.test(ctx.lastSql)) return false
+                    if (/\battivo\b/i.test(ctx.lastSql)) return false
+                    return ctx.sourceRows.some(
+                        (r) => r.attivo === true && r.eta !== null && Number(r.eta) >= 14
+                    )
+                },
             },
             {
                 id: 'con3',
                 prompt: 'Prova a inserire un altro studente con la stessa email per far scattare il vincolo UNIQUE.',
                 hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Marco', 25);",
+                validate: (ctx) =>
+                    ctx.lastErrorSqlState === '23505' && /\bstudenti\b/i.test(ctx.lastSql),
             },
             {
                 id: 'con4',
                 prompt: 'Crea una tabella "iscrizioni" con PRIMARY KEY composita su (studente_id, corso_id) e prova a inserire due volte la coppia (1, 101) per vedere il blocco.',
                 hint: 'Prima esegui: CREATE TABLE iscrizioni (studente_id INT, corso_id INT, PRIMARY KEY (studente_id, corso_id)); poi esegui due volte: INSERT INTO iscrizioni (studente_id, corso_id) VALUES (1, 101);',
+                validate: (ctx) =>
+                    ctx.lastErrorSqlState === '23505' &&
+                    ctx.tables.includes('iscrizioni') &&
+                    /\binsert\b/i.test(ctx.lastSql) &&
+                    /\biscrizioni\b/i.test(ctx.lastSql) &&
+                    ctx.schema?.tableName === 'iscrizioni' &&
+                    ctx.schema.primaryKeyColumns.includes('studente_id') &&
+                    ctx.schema.primaryKeyColumns.includes('corso_id'),
             },
         ],
     },
@@ -259,16 +395,45 @@ RETURNING id, sku, quantita, prezzo;`,
                 id: 'dml1',
                 prompt: 'Elimina i prodotti esauriti (quantita = 0) restituendo sku e prodotto eliminati.',
                 hint: 'DELETE FROM magazzino WHERE quantita = 0 RETURNING sku, prodotto;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!/\bdelete\b/i.test(ctx.lastSql)) return false
+                    if (!sameSortedStrings(ctx.fields, ['sku', 'prodotto'])) return false
+                    return ctx.rows.some(
+                        (r) => r.sku === 'USB-C9' && r.prodotto === 'Hub USB-C 9-in-1'
+                    )
+                },
             },
             {
                 id: 'dml2',
                 prompt: "Esegui un Upsert su 'MON-27' che somma 3 unità alla quantità e aggiorna il prezzo a 329.00 se lo SKU esiste già.",
                 hint: "INSERT INTO magazzino (sku, prodotto, quantita, prezzo) VALUES ('MON-27', 'Monitor 27\" 4K', 3, 329.00) ON CONFLICT (sku) DO UPDATE SET quantita = magazzino.quantita + EXCLUDED.quantita, prezzo = EXCLUDED.prezzo RETURNING *;",
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (
+                        !/\bon\s+conflict\b/i.test(ctx.lastSql) ||
+                        !/\bdo\s+update\b/i.test(ctx.lastSql)
+                    ) {
+                        return false
+                    }
+                    const candidateRows = ctx.rows.length > 0 ? ctx.rows : ctx.sourceRows
+                    return candidateRows.some(
+                        (r) =>
+                            r.sku === 'MON-27' &&
+                            Number(r.prezzo) === 329 &&
+                            Number(r.quantita) >= 8
+                    )
+                },
             },
             {
                 id: 'dml3',
                 prompt: 'Prova a impostare quantita = -5 su un prodotto e osserva come il vincolo CHECK blocca la modifica.',
                 hint: "UPDATE magazzino SET quantita = -5 WHERE sku = 'MOU-02';",
+                validate: (ctx) =>
+                    ctx.lastErrorSqlState === '23514' &&
+                    /\bupdate\b/i.test(ctx.lastSql) &&
+                    /\bmagazzino\b/i.test(ctx.lastSql) &&
+                    /\bquantita\b/i.test(ctx.lastSql),
             },
         ],
     },

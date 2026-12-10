@@ -11,6 +11,7 @@ import {
 	BookOpen,
 	Table,
 	Layers,
+	CheckCircle2,
 } from "lucide-vue-next";
 import { useDbStore } from "../store/useDbStore";
 import SqlEditor from "../components/editor/SqlEditor.vue";
@@ -21,6 +22,23 @@ const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
 const activePanel = ref<"data" | "schema">("data");
+
+const totalChallenges = computed(
+	() => dbStore.activeConcept.challenges.length,
+);
+
+const completedChallengesCount = computed(
+	() =>
+		dbStore.activeConcept.challenges.filter((c) =>
+			dbStore.isChallengeCompleted(c.id),
+		).length,
+);
+
+const allChallengesCompleted = computed(
+	() =>
+		totalChallenges.value > 0 &&
+		completedChallengesCount.value === totalChallenges.value,
+);
 
 const addedSchemaColumns = computed<string[]>(() => {
 	const current = dbStore.activeSchema;
@@ -102,7 +120,7 @@ const toggleHint = (challengeId: string) => {
 
 			<!-- Area CodeMirror (supporta Cmd+Invio / Ctrl+Invio) -->
 			<div
-				class="flex-1 overflow-hidden"
+				class="flex-1 min-h-[180px] overflow-hidden"
 				@keydown.meta.enter.prevent="handleExecute"
 				@keydown.ctrl.enter.prevent="handleExecute"
 			>
@@ -115,41 +133,70 @@ const toggleHint = (challengeId: string) => {
 			>
 				<button
 					@click="isGuideOpen = !isGuideOpen"
-					class="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors cursor-pointer"
+					class="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors cursor-pointer"
 				>
-					<span class="flex items-center gap-2">
-						<BookOpen :size="14" class="text-emerald-500" />
-						<span
+					<span class="flex items-center gap-2 min-w-0">
+						<BookOpen :size="14" class="text-emerald-500 shrink-0" />
+						<span class="truncate"
 							>Guida & Sfide:
 							{{ dbStore.activeConcept.title }}</span
 						>
 					</span>
-					<component
-						:is="isGuideOpen ? ChevronDown : ChevronUp"
-						:size="15"
-						class="text-gray-400"
-					/>
+					<span class="flex items-center gap-2 shrink-0">
+						<span
+							v-if="totalChallenges > 0"
+							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border transition-colors"
+							:class="
+								allChallengesCompleted
+									? 'bg-emerald-600 text-white border-emerald-600'
+									: completedChallengesCount > 0
+										? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+										: 'bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-300/70 dark:border-gray-700'
+							"
+						>
+							<CheckCircle2
+								v-if="allChallengesCompleted"
+								:size="12"
+							/>
+							<span
+								>{{ completedChallengesCount }}/{{
+									totalChallenges
+								}}
+								completate</span
+							>
+						</span>
+						<component
+							:is="isGuideOpen ? ChevronDown : ChevronUp"
+							:size="15"
+							class="text-gray-400"
+						/>
+					</span>
 				</button>
 
 				<div
 					v-if="isGuideOpen"
-					class="px-4 pb-4 space-y-3 max-h-56 overflow-y-auto"
+					class="px-4 pb-4 flex flex-col gap-3 max-h-[46vh] overflow-y-auto"
 				>
 					<p
-						class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed"
+						class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed shrink-0"
 					>
 						{{ dbStore.activeConcept.summary }}
 					</p>
 
 					<div
 						v-if="dbStore.activeConcept.challenges.length > 0"
-						class="space-y-2"
+						class="flex flex-col gap-2 shrink-0"
 					>
 						<div
 							v-for="(challenge, idx) in dbStore.activeConcept
 								.challenges"
 							:key="challenge.id"
-							class="p-2.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-1.5"
+							class="shrink-0 p-2.5 rounded-lg border space-y-1.5 transition-colors"
+							:class="
+								dbStore.isChallengeCompleted(challenge.id)
+									? 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/25'
+									: 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900'
+							"
 						>
 							<div class="flex items-start justify-between gap-2">
 								<p
@@ -162,17 +209,30 @@ const toggleHint = (challengeId: string) => {
 									</span>
 									{{ challenge.prompt }}
 								</p>
-								<button
-									@click="toggleHint(challenge.id)"
-									class="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-								>
-									<Lightbulb :size="12" />
-									<span>{{
-										visibleHints[challenge.id]
-											? "Nascondi"
-											: "Hint"
-									}}</span>
-								</button>
+								<div class="flex items-center gap-2 shrink-0">
+									<span
+										v-if="
+											dbStore.isChallengeCompleted(
+												challenge.id,
+											)
+										"
+										class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+									>
+										<CheckCircle2 :size="11" />
+										<span>Completata</span>
+									</span>
+									<button
+										@click="toggleHint(challenge.id)"
+										class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+									>
+										<Lightbulb :size="12" />
+										<span>{{
+											visibleHints[challenge.id]
+												? "Nascondi"
+												: "Hint"
+										}}</span>
+									</button>
+								</div>
 							</div>
 							<p
 								v-if="visibleHints[challenge.id]"
