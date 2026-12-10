@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import {
 	Database,
+	BookOpen,
 	Code2,
 	Sun,
 	Moon,
@@ -13,16 +14,17 @@ import { useDark, useToggle } from "@vueuse/core";
 import { useDbStore } from "./store/useDbStore";
 import { type ConceptConfig } from "./data/concepts";
 import RoadmapView from "./views/RoadmapView.vue";
+import LessonView from "./views/LessonView.vue";
 import HomeView from "./views/HomeView.vue";
 
 const dbStore = useDbStore();
-const activeView = ref<"roadmap" | "playground">("roadmap");
+const activeView = ref<"roadmap" | "lesson" | "playground">("roadmap");
 
 const isDark = useDark();
 const toggleDark = useToggle(isDark);
 
 const handleSelectConcept = async (concept: ConceptConfig) => {
-	activeView.value = "playground";
+	activeView.value = "lesson";
 	await dbStore.loadConcept(concept);
 };
 
@@ -52,6 +54,20 @@ onMounted(async () => {
 					"
 				>
 					<Database :size="20" />
+				</button>
+
+				<!-- Pulsante Lezione Teorica -->
+				<button
+					@click="activeView = 'lesson'"
+					title="Lezione Visiva"
+					class="p-2.5 rounded-lg transition-colors cursor-pointer"
+					:class="
+						activeView === 'lesson'
+							? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400'
+							: 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+					"
+				>
+					<BookOpen :size="20" />
 				</button>
 
 				<!-- Pulsante Playground SQL -->
@@ -88,28 +104,28 @@ onMounted(async () => {
 		<div class="flex-1 flex flex-col overflow-hidden">
 			<!-- Header Top Bar -->
 			<header
-				class="h-12 px-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex items-center justify-between shrink-0 transition-colors duration-300"
+				class="h-12 px-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex items-center justify-between gap-3 shrink-0 transition-colors duration-300"
 			>
-				<div class="flex items-center gap-3">
+				<div class="flex items-center gap-3 min-w-0">
 					<span
-						class="text-sm font-bold tracking-tight text-gray-900 dark:text-white"
+						class="text-sm font-bold tracking-tight text-gray-900 dark:text-white shrink-0"
 					>
 						Postgres Visualizer
 					</span>
 
 					<span class="text-gray-300 dark:text-gray-700">/</span>
 
-					<template v-if="activeView === 'playground'">
+					<template v-if="activeView !== 'roadmap'">
 						<button
 							@click="activeView = 'roadmap'"
-							class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-emerald-600 dark:text-gray-400 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+							class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-emerald-600 dark:text-gray-400 dark:hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
 						>
 							<ArrowLeft :size="13" />
 							<span>Roadmap</span>
 						</button>
 						<span class="text-gray-300 dark:text-gray-700">·</span>
 						<span
-							class="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-medium"
+							class="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-medium truncate"
 						>
 							{{ dbStore.activeConcept.title }}
 						</span>
@@ -122,8 +138,39 @@ onMounted(async () => {
 					</span>
 				</div>
 
-				<!-- Badge Stato Motore PGlite -->
-				<div class="flex items-center gap-2">
+				<!-- Switcher rapido Lezione / Laboratorio + Badge Stato PGlite -->
+				<div class="flex items-center gap-3 shrink-0">
+					<div
+						v-if="activeView !== 'roadmap'"
+						class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+					>
+						<button
+							@click="activeView = 'lesson'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activeView === 'lesson'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<BookOpen :size="12" />
+							<span>Lezione</span>
+						</button>
+
+						<button
+							@click="activeView = 'playground'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activeView === 'playground'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<Code2 :size="12" />
+							<span>Laboratorio</span>
+						</button>
+					</div>
+
 					<span
 						v-if="dbStore.isReady"
 						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60"
@@ -146,6 +193,10 @@ onMounted(async () => {
 				<RoadmapView
 					v-if="activeView === 'roadmap'"
 					@select-concept="handleSelectConcept"
+				/>
+				<LessonView
+					v-else-if="activeView === 'lesson'"
+					@start-lab="activeView = 'playground'"
 				/>
 				<HomeView v-else />
 			</main>
