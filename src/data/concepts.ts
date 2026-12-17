@@ -54,8 +54,8 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         id: 'select-where-basics',
         phase: 1,
         area: 'Fondamenti',
-        title: 'Proiezione (SELECT) e Filtro (WHERE)',
-        subtitle: 'Come PostgreSQL seleziona colonne e filtra le tuple fisiche',
+        title: 'Leggere e Filtrare i Dati (SELECT e WHERE)',
+        subtitle: 'Come è fatta una tabella, come scegliere le colonne e filtrare le righe',
         available: true,
         defaultTable: 'utenti',
         seedSql: `
@@ -69,7 +69,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         ('Damiano', 'Admin', true),
         ('Mario', 'User', true),
         ('Luigi', 'User', false),
-        ('Elena', 'Editor', true);
+        ('Claudia', 'Editor', true);
     `,
         starterQuery: "SELECT nome, ruolo FROM utenti WHERE ruolo = 'User' AND attivo = true;",
         summary:
@@ -83,19 +83,19 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                     if (ctx.lastErrorSqlState !== null) return false
                     if (!sameExactStrings(ctx.fields, ['nome'])) return false
                     const names = ctx.rows.map((r) => String(r.nome))
-                    return sameSortedStrings(names, ['Damiano', 'Elena'])
+                    return sameSortedStrings(names, ['Damiano', 'Claudia'])
                 },
             },
             {
                 id: 'c2',
-                prompt: 'Trova tutti i campi degli utenti il cui nome contiene la lettera "i" (case-insensitive).',
-                hint: "In PostgreSQL usa nome ILIKE '%i%'.",
+                prompt: "Mostra tutte le colonne degli utenti che hanno ruolo 'Admin' oppure non sono attivi (attivo = false).",
+                hint: "Usa SELECT * FROM utenti WHERE ruolo = 'Admin' OR attivo = false;",
                 validate: (ctx) => {
                     if (ctx.lastErrorSqlState !== null) return false
                     const requiredFields = ['id', 'nome', 'ruolo', 'attivo']
                     if (!requiredFields.every((f) => ctx.fields.includes(f))) return false
                     const names = ctx.rows.map((r) => String(r.nome))
-                    return sameSortedStrings(names, ['Damiano', 'Luigi', 'Mario'])
+                    return sameSortedStrings(names, ['Damiano', 'Luigi'])
                 },
             },
         ],
@@ -302,7 +302,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         id: 'ddl-constraints',
         phase: 2,
         area: 'Struttura (DDL) & Dati (DML)',
-        title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
+        title: 'Chiave Primaria (PK) e Vincoli (NOT NULL, UNIQUE, CHECK)',
         subtitle: 'Proteggere i dati con regole automatiche direttamente in PostgreSQL',
         available: true,
         defaultTable: 'studenti',
@@ -315,12 +315,12 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
   attivo BOOLEAN DEFAULT true
 );`,
         summary:
-            'I vincoli impediscono di salvare dati sporchi o incoerenti: PRIMARY KEY (singola con SERIAL / GENERATED ALWAYS AS IDENTITY o composita su più colonne) identifica ogni riga, NOT NULL vieta valori vuoti, UNIQUE impedisce duplicati, CHECK impone regole personalizzate e DEFAULT assegna un valore automatico.',
+            'I vincoli impediscono di salvare dati sporchi o incoerenti: PRIMARY KEY (singola con SERIAL / GENERATED ALWAYS AS IDENTITY o composita su più colonne) identifica ogni riga, NOT NULL vieta valori vuoti, UNIQUE impedisce duplicati, CHECK impone regole personalizzate e DEFAULT assegna un valore automatico. Ogni violazione restituisce un codice SQLSTATE (il codice di errore standard a 5 caratteri di PostgreSQL).',
         challenges: [
             {
                 id: 'con1',
                 prompt: 'Prova a inserire uno studente con eta = 10 per violare il vincolo CHECK, poi clicca "Ispeziona nello Schema".',
-                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('luca@mail.it', 'Luca', 10);",
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('diego@mail.it', 'Diego', 10);",
                 validate: (ctx) =>
                     ctx.lastErrorSqlState === '23514' &&
                     /\binsert\b/i.test(ctx.lastSql) &&
@@ -329,7 +329,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
             {
                 id: 'con2',
                 prompt: 'Inserisci uno studente valido (eta = 22) senza passare la colonna "attivo" e osserva il DEFAULT applicato.',
-                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Sara', 22);",
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('gabriella@mail.it', 'Gabriella', 22);",
                 validate: (ctx) => {
                     if (ctx.lastErrorSqlState !== null) return false
                     if (ctx.schema?.tableName !== 'studenti') return false
@@ -343,7 +343,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
             {
                 id: 'con3',
                 prompt: 'Prova a inserire un altro studente con la stessa email per far scattare il vincolo UNIQUE.',
-                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Marco', 25);",
+                hint: "INSERT INTO studenti (email, nome, eta) VALUES ('gabriella@mail.it', 'Marco', 25);",
                 validate: (ctx) =>
                     ctx.lastErrorSqlState === '23505' && /\bstudenti\b/i.test(ctx.lastSql),
             },
@@ -367,7 +367,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         phase: 2,
         area: 'Struttura (DDL) & Dati (DML)',
         title: 'Dati (DML): INSERT, UPDATE, DELETE e RETURNING',
-        subtitle: 'Diff visivo delle modifiche, MVCC (ctid) e Upsert con ON CONFLICT',
+        subtitle: 'Diff visivo delle modifiche, versioni delle righe (MVCC e ctid) e inserisci-o-aggiorna (Upsert con ON CONFLICT)',
         available: true,
         defaultTable: 'magazzino',
         seedSql: `
@@ -389,7 +389,7 @@ SET quantita = quantita + 10, prezzo = 119.00
 WHERE sku = 'KEY-01'
 RETURNING id, sku, quantita, prezzo;`,
         summary:
-            'I comandi sui Dati — chiamati DML (Data Manipulation Language) — inseriscono, modificano ed eliminano le righe. In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid; RETURNING restituisce subito le righe modificate.',
+            'I comandi sui Dati — chiamati DML (Data Manipulation Language) — inseriscono, modificano ed eliminano le righe. In PostgreSQL, grazie al meccanismo MVCC (controllo della concorrenza multi-versione), un UPDATE crea una nuova versione fisica della riga spostandone il ctid (l’indirizzo fisico (pagina, posizione) sul disco); RETURNING restituisce subito le righe modificate e ON CONFLICT permette di eseguire un Upsert (UPDATE + INSERT in un solo comando).',
         challenges: [
             {
                 id: 'dml1',
@@ -406,7 +406,7 @@ RETURNING id, sku, quantita, prezzo;`,
             },
             {
                 id: 'dml2',
-                prompt: "Esegui un Upsert su 'MON-27' che somma 3 unità alla quantità e aggiorna il prezzo a 329.00 se lo SKU esiste già.",
+                prompt: "Esegui un Upsert (INSERT che diventa UPDATE in caso di conflitto) su 'MON-27' che somma 3 unità alla quantità e aggiorna il prezzo a 329.00 se lo SKU esiste già.",
                 hint: "INSERT INTO magazzino (sku, prodotto, quantita, prezzo) VALUES ('MON-27', 'Monitor 27\" 4K', 3, 329.00) ON CONFLICT (sku) DO UPDATE SET quantita = magazzino.quantita + EXCLUDED.quantita, prezzo = EXCLUDED.prezzo RETURNING *;",
                 validate: (ctx) => {
                     if (ctx.lastErrorSqlState !== null) return false
@@ -440,11 +440,24 @@ RETURNING id, sku, quantita, prezzo;`,
 
     // --- FASI 3–5: ANTEPRIMA ROADMAP ---
     {
+        id: 'foreign-keys-cascade',
+        phase: 3,
+        area: 'Relazioni',
+        title: 'Chiavi Estere (FOREIGN KEY) e azioni ON DELETE',
+        subtitle: 'Relazioni 1:N e M:N, REFERENCES e confronto tra RESTRICT, CASCADE e SET NULL',
+        available: false,
+        defaultTable: 'ordini',
+        seedSql: '',
+        starterQuery: '',
+        summary: 'Integrità referenziale tra tabelle collegate con REFERENCES e regole ON DELETE.',
+        challenges: [],
+    },
+    {
         id: 'joins-and-fk',
         phase: 3,
         area: 'Relazioni',
-        title: 'Chiavi Estere (1:M, M:N) e JOIN con Archi SVG',
-        subtitle: 'INNER vs LEFT vs CROSS JOIN e propagazione ON DELETE CASCADE',
+        title: 'Unire Dati da più Tabelle (INNER, LEFT, CROSS JOIN)',
+        subtitle: 'Collegamento visivo tra chiavi primarie ed esterne con archi SVG',
         available: false,
         defaultTable: 'ordini',
         seedSql: '',

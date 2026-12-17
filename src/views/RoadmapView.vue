@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import {
-	Play,
+	BookOpen,
+	CheckCircle2,
 	Lock,
 	Sparkles,
 	Database,
@@ -11,6 +12,9 @@ import {
 	Search,
 } from "lucide-vue-next";
 import { ROADMAP_CONCEPTS, type ConceptConfig } from "../data/concepts";
+import { useDbStore } from "../store/useDbStore";
+
+const dbStore = useDbStore();
 
 const emit = defineEmits<{
 	(e: "select-concept", concept: ConceptConfig): void;
@@ -30,6 +34,26 @@ const conceptsByArea = computed(() =>
 		items: ROADMAP_CONCEPTS.filter((c) => c.area === area),
 	})),
 );
+
+const stepLabelById = computed<Record<string, string>>(() => {
+	const counters: Record<number, number> = {};
+	const labels: Record<string, string> = {};
+	for (const concept of ROADMAP_CONCEPTS) {
+		const nextIndex = (counters[concept.phase] ?? 0) + 1;
+		counters[concept.phase] = nextIndex;
+		labels[concept.id] = `${concept.phase}.${nextIndex}`;
+	}
+	return labels;
+});
+
+const getCompletedCount = (concept: ConceptConfig): number =>
+	concept.challenges.filter((challenge) =>
+		dbStore.isChallengeCompleted(challenge.id),
+	).length;
+
+const isAllChallengesCompleted = (concept: ConceptConfig): boolean =>
+	concept.challenges.length > 0 &&
+	getCompletedCount(concept) === concept.challenges.length;
 
 const getAreaIcon = (area: ConceptConfig["area"]) => {
 	switch (area) {
@@ -60,10 +84,7 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 					class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400"
 				>
 					<Sparkles :size="14" />
-					<span
-						>Percorso Interattivo PostgreSQL & Algebra
-						Relazionale</span
-					>
+					<span>Percorso Interattivo PostgreSQL nel Browser</span>
 				</div>
 				<h1
 					class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight"
@@ -116,14 +137,14 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 								<span
 									class="text-[11px] font-mono font-semibold text-gray-400 dark:text-gray-500"
 								>
-									FASE {{ concept.phase }}
+									TAPPA {{ stepLabelById[concept.id] }}
 								</span>
 								<span
 									v-if="concept.available"
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400"
 								>
-									<Play :size="10" class="fill-current" />
-									Avvia Laboratorio
+									<BookOpen :size="11" />
+									Inizia Lezione
 								</span>
 								<span
 									v-else
@@ -147,13 +168,26 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 
 						<div
 							v-if="concept.available"
-							class="pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-[11px] font-mono text-gray-400"
+							class="pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-[11px] font-mono text-gray-400 dark:text-gray-500"
 						>
 							<span>Tabella: {{ concept.defaultTable }}</span>
 							<span
-								>{{ concept.challenges.length }} sfide
-								guidate</span
+								class="inline-flex items-center gap-1"
+								:class="
+									isAllChallengesCompleted(concept)
+										? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+										: 'text-gray-400 dark:text-gray-500'
+								"
 							>
+								<CheckCircle2
+									v-if="isAllChallengesCompleted(concept)"
+									:size="12"
+								/>
+								{{ getCompletedCount(concept) }}/{{
+									concept.challenges.length
+								}}
+								sfide completate
+							</span>
 						</div>
 					</div>
 				</div>

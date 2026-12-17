@@ -119,7 +119,7 @@ onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 
 const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 	const ring = isSelected
-		? "ring-2 ring-offset-1 ring-offset-gray-900 scale-[1.02]"
+		? "ring-2 ring-offset-1 ring-offset-gray-900"
 		: "opacity-85 hover:opacity-100";
 	switch (token.color) {
 		case "emerald":
@@ -144,7 +144,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 	>
 		<div
 			v-if="lesson && currentConcept"
-			class="max-w-4xl mx-auto px-6 py-8 space-y-8"
+			class="w-full max-w-5xl 2xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8"
 		>
 			<!-- INTESTAZIONE LEZIONE -->
 			<header class="space-y-3">
@@ -179,7 +179,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 
 			<!-- SEZIONE 1: STEPPER CONCETTI CHIAVE -->
 			<section class="space-y-5">
-				<div class="flex items-center gap-2 overflow-x-auto pb-1">
+				<div class="flex flex-wrap items-center gap-2">
 					<button
 						v-for="(concept, idx) in lesson.concepts"
 						:key="concept.id"
@@ -207,7 +207,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 
 				<!-- CARD DEL CONCETTO ATTIVO -->
 				<div
-					class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm p-6 space-y-6 transition-colors duration-300"
+					class="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm p-4 sm:p-6 space-y-6 transition-colors duration-300"
 				>
 					<!-- Spiegazione breve -->
 					<div class="space-y-2">
@@ -254,7 +254,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 									line, lineIdx
 								) in currentConcept.anatomyLines"
 								:key="lineIdx"
-								class="flex items-center flex-wrap gap-1.5 leading-relaxed"
+								class="flex items-center flex-wrap gap-1.5 leading-relaxed min-w-0"
 								:style="{
 									paddingLeft: `${(line.indent || 0) * 1.25}rem`,
 								}"
@@ -263,7 +263,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 									v-for="token in line.tokens"
 									:key="token.id"
 									@click="selectedTokenId = token.id"
-									class="px-2 py-0.5 rounded-md border transition-all cursor-pointer"
+									class="max-w-full px-2 py-0.5 rounded-md border text-left whitespace-normal break-words transition-all cursor-pointer"
 									:class="
 										getTokenClasses(
 											token,
@@ -284,14 +284,14 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						<!-- Spiegazione del token selezionato -->
 						<div
 							v-if="selectedToken"
-							class="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950/70 px-4 py-3 flex items-start gap-3"
+							class="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950/70 px-4 py-3 flex flex-col gap-2 min-w-0"
 						>
 							<code
-								class="shrink-0 px-2 py-0.5 rounded bg-gray-900 text-emerald-300 font-mono text-xs font-semibold"
+								class="self-start max-w-full whitespace-pre-wrap break-words px-2.5 py-1 rounded-md bg-gray-900 dark:bg-black/80 border border-gray-800 text-emerald-300 font-mono text-xs font-semibold leading-relaxed"
 							>
 								{{ selectedToken.code }}
 							</code>
-							<div class="space-y-0.5 text-xs">
+							<div class="min-w-0 space-y-0.5 text-xs">
 								<p
 									class="font-semibold text-gray-800 dark:text-gray-100"
 								>
@@ -308,7 +308,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 
 					<!-- B. LAVAGNA VISIVA PASSO-PASSO -->
 					<div class="space-y-2.5">
-						<div class="flex items-center justify-between">
+						<div class="flex items-center justify-between gap-2 flex-wrap">
 							<span
 								class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
 							>
@@ -329,7 +329,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 
 					<!-- Navigazione tra concetti -->
 					<div
-						class="pt-4 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3"
+						class="pt-4 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3"
 					>
 						<button
 							@click="goPrevConcept"
@@ -381,10 +381,10 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 					<div
 						v-for="item in lesson.summaryItems"
 						:key="item.command"
-						class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-1.5"
+						class="min-w-0 p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-1.5"
 					>
 						<code
-							class="block font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400"
+							class="block font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 break-words"
 						>
 							{{ item.command }}
 						</code>
