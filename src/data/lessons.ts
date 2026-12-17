@@ -1076,6 +1076,126 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                     },
                 ],
             },
+            {
+                id: 'distinct-on',
+                label: 'DISTINCT ON',
+                title: '4. DISTINCT ON — Una riga rappresentativa per gruppo (PostgreSQL)',
+                explanation:
+                    'DISTINCT ON (...) è un’estensione specifica di PostgreSQL: mantiene una sola riga per ogni valore della colonna indicata tra parentesi, lasciandoti però leggere anche le altre colonne della stessa riga. Regola obbligatoria di PostgreSQL: la clausola ORDER BY deve iniziare con la stessa colonna usata in DISTINCT ON (...), seguita dal criterio che decide quale riga vince in ciascun gruppo (es. prezzo DESC per estrarre il prodotto più costoso di ogni categoria).',
+                anatomyTitle: 'Anatomia di SELECT DISTINCT ON (PostgreSQL)',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            {
+                                id: 'don-sel',
+                                code: 'SELECT',
+                                role: 'Proiezione',
+                                description: 'Avvia la lettura delle colonne da restituire nel risultato finale.',
+                                color: 'slate',
+                            },
+                            {
+                                id: 'don-kw',
+                                code: 'DISTINCT ON (categoria)',
+                                role: 'Una riga per gruppo',
+                                description: 'Estensione specifica di PostgreSQL: tiene solo la prima riga incontrata per ogni valore unico di categoria.',
+                                color: 'purple',
+                            },
+                            {
+                                id: 'don-cols',
+                                code: 'categoria, prodotto, prezzo',
+                                role: 'Colonne della riga scelta',
+                                description: 'A differenza del classico DISTINCT, puoi leggere anche prodotto e prezzo della riga vincitrice.',
+                                color: 'emerald',
+                            },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            {
+                                id: 'don-from',
+                                code: 'FROM catalogo',
+                                role: 'Tabella sorgente',
+                                description: 'Legge le 6 righe dalla tabella catalogo senza modificarla sul disco.',
+                                color: 'sky',
+                            },
+                            {
+                                id: 'don-ob1',
+                                code: 'ORDER BY categoria ASC',
+                                role: 'Primo criterio obbligatorio',
+                                description: 'Regola di PostgreSQL: ORDER BY deve iniziare con la stessa colonna indicata in DISTINCT ON (categoria).',
+                                color: 'amber',
+                            },
+                            {
+                                id: 'don-ob2',
+                                code: ', prezzo DESC',
+                                role: 'Criterio di vittoria',
+                                description: 'All’interno di ogni categoria mette per primo il prodotto più costoso, così DISTINCT ON sceglie esattamente quello.',
+                                color: 'emerald',
+                            },
+                        ],
+                        suffix: ';',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Ordina per categoria e prezzo prima di scegliere',
+                        caption:
+                            'PostgreSQL raggruppa le righe ordinandole per categoria (Accessori, Audio, Video) e, dentro ogni categoria, dal prezzo più alto al più basso. Audio ha 3 candidati e Video ne ha 2.',
+                        commandSql:
+                            'SELECT categoria, prodotto, prezzo FROM catalogo ORDER BY categoria ASC, prezzo DESC;',
+                        scene: {
+                            kind: 'table-flow',
+                            tableName: 'catalogo (ordinata per categoria ASC, prezzo DESC)',
+                            columns: [
+                                { key: 'categoria', label: 'categoria', highlight: 'selected' },
+                                { key: 'prodotto', label: 'prodotto', highlight: 'selected' },
+                                { key: 'prezzo', label: 'prezzo', highlight: 'selected' },
+                            ],
+                            rows: [
+                                { id: '1', status: 'normal', cells: { categoria: 'Accessori', prodotto: 'Lampada LED', prezzo: '39.00' } },
+                                { id: '2', status: 'normal', cells: { categoria: 'Audio', prodotto: 'Cuffie Studio', prezzo: '149.00' } },
+                                { id: '3', status: 'normal', cells: { categoria: 'Audio', prodotto: 'Microfono USB', prezzo: '89.00' } },
+                                { id: '4', status: 'normal', cells: { categoria: 'Audio', prodotto: 'Speaker Mini', prezzo: '59.00' } },
+                                { id: '5', status: 'normal', cells: { categoria: 'Video', prodotto: 'Webcam 4K', prezzo: '129.00' } },
+                                { id: '6', status: 'normal', cells: { categoria: 'Video', prodotto: 'Trepiede Pro', prezzo: '49.00' } },
+                            ],
+                            note: 'Regola obbligatoria: senza ORDER BY categoria ..., PostgreSQL restituisce errore; aggiungendo prezzo DESC decidi quale riga vince in ogni categoria.',
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · DISTINCT ON tiene la prima riga di ogni categoria',
+                        caption:
+                            'DISTINCT ON (categoria) conserva solo la prima riga incontrata per ogni categoria e scarta le altre: ottieni Lampada LED (39.00), Cuffie Studio (149.00) e Webcam 4K (129.00).',
+                        commandSql:
+                            'SELECT DISTINCT ON (categoria) categoria, prodotto, prezzo FROM catalogo ORDER BY categoria ASC, prezzo DESC;',
+                        scene: {
+                            kind: 'table-flow',
+                            tableName: 'catalogo (ordinata per categoria ASC, prezzo DESC)',
+                            columns: [
+                                { key: 'categoria', label: 'categoria', highlight: 'selected' },
+                                { key: 'prodotto', label: 'prodotto', highlight: 'selected' },
+                                { key: 'prezzo', label: 'prezzo', highlight: 'selected' },
+                            ],
+                            rows: [
+                                { id: '1', status: 'matched', cells: { categoria: 'Accessori', prodotto: 'Lampada LED', prezzo: '39.00' } },
+                                { id: '2', status: 'matched', cells: { categoria: 'Audio', prodotto: 'Cuffie Studio', prezzo: '149.00' } },
+                                { id: '3', status: 'dimmed', cells: { categoria: 'Audio', prodotto: 'Microfono USB', prezzo: '89.00' } },
+                                { id: '4', status: 'dimmed', cells: { categoria: 'Audio', prodotto: 'Speaker Mini', prezzo: '59.00' } },
+                                { id: '5', status: 'matched', cells: { categoria: 'Video', prodotto: 'Webcam 4K', prezzo: '129.00' } },
+                                { id: '6', status: 'dimmed', cells: { categoria: 'Video', prodotto: 'Trepiede Pro', prezzo: '49.00' } },
+                            ],
+                            note: 'Microfono USB, Speaker Mini e Trepiede Pro vengono scartati perché seguono una riga già selezionata per la stessa categoria.',
+                            outputTitle: 'Prodotto più costoso per categoria (3 righe)',
+                            outputColumns: ['categoria', 'prodotto', 'prezzo'],
+                            outputRows: [
+                                { categoria: 'Accessori', prodotto: 'Lampada LED', prezzo: '39.00' },
+                                { categoria: 'Audio', prodotto: 'Cuffie Studio', prezzo: '149.00' },
+                                { categoria: 'Video', prodotto: 'Webcam 4K', prezzo: '129.00' },
+                            ],
+                        },
+                    },
+                ],
+            },
         ],
         summaryItems: [
             {
@@ -1094,6 +1214,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 command: 'SELECT DISTINCT col1, ...',
                 effect: 'Elimina le righe duplicate dalla proiezione finale mantenendo solo combinazioni uniche.',
             },
+            {
+                command: 'SELECT DISTINCT ON (col)',
+                effect: 'Estensione PostgreSQL: tiene una sola riga per ogni valore di col (ORDER BY deve iniziare con col).',
+            },
         ],
         goldenRule:
             'ORDER BY, LIMIT e OFFSET vengono applicati alla fine sul risultato già filtrato e proiettato: abbina sempre ORDER BY a LIMIT/OFFSET per ottenere pagine stabili e prevedibili.',
@@ -1106,7 +1230,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
         conceptId: 'ddl-basics',
         phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
         title: 'Struttura (DDL): Creare e Modificare Tabelle',
-        subtitle: 'Impara i comandi di Struttura (DDL — Data Definition Language) per progettare lo scheletro del database: scegliere i tipi di dato, creare una tabella, aggiungere o rimuovere colonne ed eliminarla.',
+        subtitle: 'Impara i comandi di Struttura (DDL — Data Definition Language) per progettare lo scheletro del database: scegliere i tipi di dato, creare una tabella, aggiungere, modificare o rimuovere colonne ed eliminarla.',
         concepts: [
             {
                 id: 'data-types',
@@ -1397,9 +1521,58 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 ],
             },
             {
+                id: 'alter-col-type',
+                label: 'ALTER TYPE',
+                title: '4. ALTER TABLE ALTER COLUMN TYPE — Cambiare il tipo di una colonna',
+                explanation:
+                    'Quando un requisito cambia (per esempio un titolo che può superare i 100 caratteri), non serve cancellare e ricreare la tabella: con ALTER TABLE ... ALTER COLUMN ... TYPE cambi il tipo di dato di una colonna esistente senza perdere i dati già salvati.',
+                anatomyTitle: 'Anatomia di ALTER COLUMN TYPE',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            { id: 'at-tbl', code: 'ALTER TABLE libri', role: 'Tabella bersaglio', description: 'Apre la struttura della tabella libri per modificarne una colonna esistente.', color: 'emerald' },
+                            { id: 'at-col', code: 'ALTER COLUMN titolo', role: 'Colonna da aggiornare', description: 'Specifica la colonna di cui vuoi cambiare il tipo di dato.', color: 'purple' },
+                            { id: 'at-type', code: 'TYPE TEXT', role: 'Nuovo tipo di dato', description: 'Estende titolo da VARCHAR(100) a TEXT (lunghezza libera), conservando intatti i valori esistenti.', color: 'sky' },
+                        ],
+                        suffix: ';',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Tipo attuale: VARCHAR(100)',
+                        caption: 'La colonna titolo ha un limite di 100 caratteri (VARCHAR(100)). Un titolo più lungo verrebbe rifiutato da PostgreSQL.',
+                        scene: {
+                            kind: 'schema-skeleton',
+                            tableName: 'libri',
+                            columns: [
+                                { name: 'id', type: 'INT', isPk: true, placeholder: '1, 2' },
+                                { name: 'titolo', type: 'VARCHAR(100)', placeholder: 'max 100 car.' },
+                                { name: 'autore', type: 'VARCHAR(60)', placeholder: 'R. Martin…' },
+                                { name: 'anno', type: 'INT', placeholder: '2008…' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · Tipo aggiornato a TEXT',
+                        caption: 'ALTER COLUMN titolo TYPE TEXT converte il tipo sul posto senza toccare le altre colonne né perdere le righe già salvate. Nota: estendere VARCHAR(100) a TEXT è sempre sicuro; per conversioni non automatiche (es. testo in numero) si aggiunge la clausola USING.',
+                        commandSql: 'ALTER TABLE libri ALTER COLUMN titolo TYPE TEXT;',
+                        scene: {
+                            kind: 'schema-skeleton',
+                            tableName: 'libri',
+                            columns: [
+                                { name: 'id', type: 'INT', isPk: true, placeholder: '1, 2' },
+                                { name: 'titolo', type: 'TEXT', placeholder: 'lunghezza libera', status: 'modified' },
+                                { name: 'autore', type: 'VARCHAR(60)', placeholder: 'R. Martin…' },
+                                { name: 'anno', type: 'INT', placeholder: '2008…' },
+                            ],
+                        },
+                    },
+                ],
+            },
+            {
                 id: 'drop-col',
                 label: 'DROP COLUMN',
-                title: '4. ALTER TABLE DROP COLUMN — Rimuovere una colonna',
+                title: '5. ALTER TABLE DROP COLUMN — Rimuovere una colonna',
                 explanation:
                     'Quando una colonna non serve più, DROP COLUMN la rimuove dallo schema insieme a tutti i valori contenuti in quella colonna.',
                 anatomyTitle: 'Anatomia di DROP COLUMN',
@@ -1449,7 +1622,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'drop-table',
                 label: 'DROP TABLE',
-                title: '5. DROP TABLE — Eliminare l’intera tabella',
+                title: '6. DROP TABLE — Eliminare l’intera tabella',
                 explanation:
                     'A differenza di DELETE (che svuota solo le righe), DROP TABLE cancella sia tutti i dati sia la definizione stessa della tabella dal database.',
                 anatomyTitle: 'Anatomia di DROP TABLE',
@@ -1496,6 +1669,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             { command: 'INT / NUMERIC / VARCHAR / TEXT / BOOLEAN / TIMESTAMPTZ', effect: 'Definiscono il tipo e la precisione dei valori ammessi in ogni colonna.' },
             { command: 'CREATE TABLE nome (...)', effect: 'Crea una nuova tabella vuota con colonne e tipi.' },
             { command: 'ALTER TABLE ... ADD COLUMN', effect: 'Aggiunge una nuova colonna senza perdere i dati esistenti.' },
+            { command: 'ALTER TABLE ... ALTER COLUMN ... TYPE', effect: 'Cambia il tipo di dato di una colonna esistente senza ricreare la tabella.' },
             { command: 'ALTER TABLE ... DROP COLUMN', effect: 'Rimuove definitivamente una singola colonna.' },
             { command: 'DROP TABLE IF EXISTS nome', effect: 'Cancella l’intera tabella e tutte le sue righe.' },
         ],
@@ -1691,7 +1865,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 label: 'UNIQUE',
                 title: '3. UNIQUE — Vietare i Duplicati',
                 explanation:
-                    'UNIQUE impedisce che due righe abbiano lo stesso valore in una colonna (come email o codice fiscale). Per garantire questo controllo in modo rapido, PostgreSQL crea automaticamente un indice univoco sulla colonna (approfondiremo il funzionamento degli indici nella Fase 5).',
+                    'UNIQUE impedisce che due righe abbiano lo stesso valore in una colonna (come email o codice fiscale). Per garantire questo controllo in modo rapido, PostgreSQL crea automaticamente un indice univoco sulla colonna (approfondiremo il funzionamento degli indici nella Fase 5). Nota — Chiave Primaria vs Chiave Logica: la Chiave Primaria (es. id numerico) è immutabile e serve internamente al database per collegare le tabelle, mentre una Chiave Logica (es. email testuale con vincolo UNIQUE) è usata dagli utenti per cercare o accedere, ma può cambiare nel tempo senza rompere i collegamenti interni.',
                 anatomyTitle: 'Anatomia di UNIQUE',
                 anatomyLines: [
                     {

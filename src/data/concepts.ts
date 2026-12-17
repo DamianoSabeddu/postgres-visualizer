@@ -231,6 +231,32 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                     return sameExactStrings(categories, ['Accessori', 'Audio', 'Video'])
                 },
             },
+            {
+                id: 's4',
+                prompt: 'Estrai il prodotto più costoso di ogni categoria (colonne categoria, prodotto e prezzo) usando DISTINCT ON, ordinato per categoria dalla A alla Z.',
+                hint: 'SELECT DISTINCT ON (categoria) categoria, prodotto, prezzo FROM catalogo ORDER BY categoria ASC, prezzo DESC;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (!/\bdistinct\s+on\b/i.test(ctx.lastSql)) return false
+                    if (!sameSortedStrings(ctx.fields, ['categoria', 'prodotto', 'prezzo'])) {
+                        return false
+                    }
+                    if (ctx.rows.length !== 3) return false
+                    const [r0, r1, r2] = ctx.rows
+                    if (!r0 || !r1 || !r2) return false
+                    return (
+                        r0.categoria === 'Accessori' &&
+                        r0.prodotto === 'Lampada LED' &&
+                        Number(r0.prezzo) === 39 &&
+                        r1.categoria === 'Audio' &&
+                        r1.prodotto === 'Cuffie Studio' &&
+                        Number(r1.prezzo) === 149 &&
+                        r2.categoria === 'Video' &&
+                        r2.prodotto === 'Webcam 4K' &&
+                        Number(r2.prezzo) === 129
+                    )
+                },
+            },
         ],
     },
 
@@ -240,7 +266,7 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
         phase: 2,
         area: 'Struttura (DDL) & Dati (DML)',
         title: 'Struttura (DDL): Creare e Modificare Tabelle',
-        subtitle: 'CREATE TABLE, tipi di dato base, ALTER TABLE (ADD / DROP) e DROP TABLE',
+        subtitle: 'CREATE TABLE, tipi di dato base, ALTER TABLE (ADD / ALTER TYPE / DROP) e DROP TABLE',
         available: true,
         defaultTable: 'libri',
         seedSql: '',
@@ -293,6 +319,18 @@ export const ROADMAP_CONCEPTS: ConceptConfig[] = [
                             nomeCol.dataType.toLowerCase() === 'text' &&
                             nazioneCol &&
                             nazioneCol.dataType.toLowerCase().includes('character varying')
+                    )
+                },
+            },
+            {
+                id: 'ddlb4',
+                prompt: 'Modifica il tipo della colonna "titolo" della tabella libri da VARCHAR(100) a TEXT usando ALTER TABLE.',
+                hint: 'ALTER TABLE libri ALTER COLUMN titolo TYPE TEXT;',
+                validate: (ctx) => {
+                    if (ctx.lastErrorSqlState !== null) return false
+                    if (ctx.schema?.tableName !== 'libri') return false
+                    return ctx.schema.columns.some(
+                        (c) => c.name === 'titolo' && c.dataType.toLowerCase() === 'text'
                     )
                 },
             },
