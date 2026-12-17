@@ -117,13 +117,80 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     'select-where-basics': {
         conceptId: 'select-where-basics',
         phaseLabel: 'Fase 1 · Fondamenti',
-        title: 'Proiezione (SELECT) e Filtro (WHERE)',
-        subtitle: 'Capire in quale ordine PostgreSQL legge la tabella, scarta le righe e ritaglia le colonne.',
+        title: 'Leggere e Filtrare i Dati (SELECT e WHERE)',
+        subtitle: 'Capire com’è strutturata una tabella e in quale ordine PostgreSQL legge i dati, scarta le righe e ritaglia le colonne.',
         concepts: [
+            {
+                id: 'table-anatomy',
+                label: 'La Tabella',
+                title: '1. Cos’è una Tabella — Colonne e Righe',
+                explanation:
+                    'Una tabella in PostgreSQL è una griglia ordinata che conserva dati dello stesso tipo: le colonne (attributi) definiscono le proprietà di ogni elemento, mentre le righe (record o tuple) rappresentano i singoli elementi completi.',
+                anatomyTitle: 'Struttura concettuale della tabella utenti',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            {
+                                id: 'tab-entity',
+                                code: 'Tabella: utenti',
+                                role: 'Contenitore dei dati',
+                                description: 'Raccoglie in un unico posto tutti gli account registrati nel database.',
+                                color: 'emerald',
+                            },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            {
+                                id: 'tab-cols',
+                                code: 'Colonne (attributi): id | nome | ruolo | attivo',
+                                role: 'Proprietà in verticale',
+                                description: 'Ogni colonna rappresenta una caratteristica precisa (es. il nome o il ruolo) e contiene sempre valori dello stesso tipo.',
+                                color: 'sky',
+                            },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            {
+                                id: 'tab-row',
+                                code: "Riga (record/tupla): (1, 'Damiano', 'Admin', true)",
+                                role: 'Singolo elemento in orizzontale',
+                                description: 'Una riga combina un valore per ciascuna colonna e descrive interamente un singolo utente.',
+                                color: 'amber',
+                            },
+                        ],
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Colonne e Righe in utenti',
+                        caption:
+                            'La tabella utenti ha 4 colonne (attributi: id, nome, ruolo, attivo) e 4 righe (record/tuple), una per ogni persona registrata.',
+                        scene: {
+                            kind: 'table-flow',
+                            tableName: 'utenti',
+                            columns: [
+                                { key: 'id', label: 'id' },
+                                { key: 'nome', label: 'nome' },
+                                { key: 'ruolo', label: 'ruolo' },
+                                { key: 'attivo', label: 'attivo' },
+                            ],
+                            rows: [
+                                { id: '1', status: 'normal', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'normal', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'normal', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'normal', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                            ],
+                            note: 'In verticale leggi le colonne (attributi); in orizzontale ogni riga (record/tupla) descrive un singolo utente.',
+                        },
+                    },
+                ],
+            },
             {
                 id: 'from',
                 label: 'FROM',
-                title: '1. FROM — Scegliere la tabella sorgente',
+                title: '2. FROM — Scegliere la tabella sorgente',
                 explanation:
                     'Anche se scriviamo SELECT all’inizio, la prima cosa che PostgreSQL fa è aprire la tabella indicata in FROM e leggerne le righe fisiche.',
                 anatomyTitle: 'Anatomia di una lettura completa',
@@ -179,7 +246,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'normal', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'normal', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'normal', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'normal', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'normal', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -200,7 +267,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -209,7 +276,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'where',
                 label: 'WHERE',
-                title: '2. WHERE — Filtrare le righe (Restrizione)',
+                title: '3. WHERE — Filtrare le righe (Restrizione)',
                 explanation:
                     'La clausola WHERE valuta una condizione riga per riga: solo le righe per cui la condizione è VERA sopravvivono.',
                 anatomyTitle: 'Anatomia di un filtro combinato',
@@ -232,7 +299,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 frames: [
                     {
                         badge: 'Step 1 · Filtro singolo',
-                        caption: "Con ruolo = 'User' vengono scartati Damiano (Admin) ed Elena (Editor). Restano 2 righe.",
+                        caption: "Con ruolo = 'User' vengono scartati Damiano (Admin) e Claudia (Editor). Restano 2 righe.",
                         commandSql: "SELECT * FROM utenti WHERE ruolo = 'User';",
                         scene: {
                             kind: 'table-flow',
@@ -247,7 +314,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -268,7 +335,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -277,7 +344,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             {
                 id: 'select',
                 label: 'SELECT',
-                title: '3. SELECT — Ritagliare le colonne (Proiezione)',
+                title: '4. SELECT — Ritagliare le colonne (Proiezione)',
                 explanation:
                     'Dopo aver filtrato le righe con WHERE, la SELECT sceglie solo le colonne che ti servono: puoi filtrare su una colonna (es. attivo) senza nemmeno mostrarla nel risultato.',
                 anatomyTitle: 'Anatomia della proiezione',
@@ -310,7 +377,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -331,14 +398,14 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
                                 { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
                                 { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Elena', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                             outputTitle: 'Risultato Proiezione (3 righe)',
                             outputColumns: ['nome', 'ruolo'],
                             outputRows: [
                                 { nome: 'Damiano', ruolo: 'Admin' },
                                 { nome: 'Mario', ruolo: 'User' },
-                                { nome: 'Elena', ruolo: 'Editor' },
+                                { nome: 'Claudia', ruolo: 'Editor' },
                             ],
                         },
                     },
@@ -1442,7 +1509,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     'ddl-constraints': {
         conceptId: 'ddl-constraints',
         phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
-        title: 'Vincoli di Integrità (NOT NULL, UNIQUE, CHECK)',
+        title: 'Chiave Primaria (PK) e Vincoli (NOT NULL, UNIQUE, CHECK)',
         subtitle: 'Trasforma PostgreSQL in un guardiano automatico che identifica ogni riga (PRIMARY KEY) e respinge dati incompleti, duplicati o fuori regola.',
         concepts: [
             {
@@ -1491,7 +1558,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                     },
                     {
                         badge: 'Step 2 · La PK blocca duplicati e NULL (es. con SERIAL)',
-                        caption: 'Con SERIAL (o GENERATED BY DEFAULT AS IDENTITY) Postgres accetta un id passato a mano, ma lo scudo PRIMARY KEY blocca subito id = 1 duplicato (e qualsiasi NULL). Con GENERATED ALWAYS AS IDENTITY l’id esplicito verrebbe bloccato ancora prima.',
+                        caption: 'Con SERIAL (o GENERATED BY DEFAULT AS IDENTITY) Postgres accetta un id passato a mano, ma lo scudo PRIMARY KEY blocca subito id = 1 duplicato (e qualsiasi NULL) restituendo il codice SQLSTATE (il codice di errore standard a 5 caratteri di PostgreSQL, qui 23505). Con GENERATED ALWAYS AS IDENTITY l’id esplicito verrebbe bloccato ancora prima.',
                         commandSql: "INSERT INTO studenti (id, nome) VALUES (1, 'Marco'); -- su tabella con id SERIAL PRIMARY KEY",
                         scene: {
                             kind: 'constraint-gate',
@@ -1503,10 +1570,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             ruleLabel: 'PRIMARY KEY (id)',
                             verdict: 'block',
                             sqlState: '23505',
-                            reason: 'Chiave primaria duplicata: id = 1 appartiene già a Sara. Inoltre una PRIMARY KEY non accetta mai NULL.',
+                            reason: 'Chiave primaria duplicata: id = 1 appartiene già a Gabriella. Inoltre una PRIMARY KEY non accetta mai NULL.',
                             existingColumns: ['id', 'nome'],
                             existingRows: [
-                                { cells: { id: '1', nome: 'Sara' }, highlight: 'conflict' },
+                                { cells: { id: '1', nome: 'Gabriella' }, highlight: 'conflict' },
                             ],
                         },
                     },
@@ -1560,7 +1627,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                     {
                         tokens: [
                             { id: 'c1', code: 'nome VARCHAR(60)', role: 'Colonna nome', description: 'Testo fino a 60 caratteri.', color: 'sky' },
-                            { id: 'nn', code: 'NOT NULL', role: 'Campo obbligatorio', description: 'Se provi a inserire NULL o ometti la colonna, PostgreSQL blocca la scrittura (SQLSTATE 23502).', color: 'rose' },
+                            { id: 'nn', code: 'NOT NULL', role: 'Campo obbligatorio', description: 'Se provi a inserire NULL o ometti la colonna, PostgreSQL blocca la scrittura restituendo il codice di errore standard a 5 caratteri SQLSTATE 23502.', color: 'rose' },
                         ],
                         suffix: ',',
                     },
@@ -1595,13 +1662,13 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                     {
                         badge: 'Step 2 · Inserimento valido + DEFAULT',
                         caption: 'Passando nome, la riga supera il controllo e PostgreSQL compila in automatico attivo = true.',
-                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Sara', 22);",
+                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('gabriella@mail.it', 'Gabriella', 22);",
                         scene: {
                             kind: 'constraint-gate',
                             tableName: 'studenti',
                             incomingValues: [
-                                { col: 'email', val: 'sara@mail.it', highlight: 'ok' },
-                                { col: 'nome', val: 'Sara', highlight: 'ok' },
+                                { col: 'email', val: 'gabriella@mail.it', highlight: 'ok' },
+                                { col: 'nome', val: 'Gabriella', highlight: 'ok' },
                                 { col: 'eta', val: '22', highlight: 'ok' },
                                 { col: 'attivo', val: 'true (auto)', highlight: 'auto' },
                             ],
@@ -1611,7 +1678,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             existingColumns: ['id', 'email', 'nome', 'eta', 'attivo'],
                             existingRows: [
                                 {
-                                    cells: { id: '1', email: 'sara@mail.it', nome: 'Sara', eta: '22', attivo: 'true' },
+                                    cells: { id: '1', email: 'gabriella@mail.it', nome: 'Gabriella', eta: '22', attivo: 'true' },
                                     highlight: 'inserted',
                                 },
                             ],
@@ -1624,13 +1691,13 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 label: 'UNIQUE',
                 title: '3. UNIQUE — Vietare i Duplicati',
                 explanation:
-                    'UNIQUE impedisce che due righe abbiano lo stesso valore in una colonna (come email o codice fiscale), creando automaticamente un indice univoco.',
+                    'UNIQUE impedisce che due righe abbiano lo stesso valore in una colonna (come email o codice fiscale). Per garantire questo controllo in modo rapido, PostgreSQL crea automaticamente un indice univoco sulla colonna (approfondiremo il funzionamento degli indici nella Fase 5).',
                 anatomyTitle: 'Anatomia di UNIQUE',
                 anatomyLines: [
                     {
                         tokens: [
                             { id: 'col', code: 'email VARCHAR(100)', role: 'Colonna email', description: 'Indirizzo email dello studente.', color: 'sky' },
-                            { id: 'uq', code: 'UNIQUE', role: 'Vincolo di unicità', description: 'Respinge qualsiasi INSERT o UPDATE con una email già presente (SQLSTATE 23505).', color: 'purple' },
+                            { id: 'uq', code: 'UNIQUE', role: 'Vincolo di unicità', description: 'Respinge qualsiasi INSERT o UPDATE con una email già presente (SQLSTATE 23505) e crea automaticamente un indice univoco (approfondimento nella Fase 5).', color: 'purple' },
                             { id: 'nn', code: 'NOT NULL', role: 'Obbligatorio', description: 'Spesso combinato con UNIQUE per evitare email mancanti.', color: 'amber' },
                         ],
                     },
@@ -1638,44 +1705,44 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 frames: [
                     {
                         badge: 'Step 1 · Primo inserimento ok',
-                        caption: 'sara@mail.it non esiste ancora in tabella: la riga entra senza problemi.',
-                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Sara', 22);",
+                        caption: 'gabriella@mail.it non esiste ancora in tabella: la riga entra senza problemi.',
+                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('gabriella@mail.it', 'Gabriella', 22);",
                         scene: {
                             kind: 'constraint-gate',
                             tableName: 'studenti',
                             incomingValues: [
-                                { col: 'email', val: 'sara@mail.it', highlight: 'ok' },
-                                { col: 'nome', val: 'Sara' },
+                                { col: 'email', val: 'gabriella@mail.it', highlight: 'ok' },
+                                { col: 'nome', val: 'Gabriella' },
                                 { col: 'eta', val: '22' },
                             ],
                             ruleLabel: 'UNIQUE (email)',
                             verdict: 'pass',
-                            reason: 'Nessun duplicato trovato per "sara@mail.it".',
+                            reason: 'Nessun duplicato trovato per "gabriella@mail.it".',
                             existingColumns: ['id', 'email', 'nome', 'eta'],
                             existingRows: [
-                                { cells: { id: '1', email: 'sara@mail.it', nome: 'Sara', eta: '22' }, highlight: 'inserted' },
+                                { cells: { id: '1', email: 'gabriella@mail.it', nome: 'Gabriella', eta: '22' }, highlight: 'inserted' },
                             ],
                         },
                     },
                     {
                         badge: 'Step 2 · Email duplicata respinta',
-                        caption: 'Se Marco prova a registrarsi con sara@mail.it, lo scudo UNIQUE blocca la scrittura.',
-                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('sara@mail.it', 'Marco', 25);",
+                        caption: 'Se Marco prova a registrarsi con gabriella@mail.it, lo scudo UNIQUE blocca la scrittura.',
+                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('gabriella@mail.it', 'Marco', 25);",
                         scene: {
                             kind: 'constraint-gate',
                             tableName: 'studenti',
                             incomingValues: [
-                                { col: 'email', val: 'sara@mail.it', highlight: 'error' },
+                                { col: 'email', val: 'gabriella@mail.it', highlight: 'error' },
                                 { col: 'nome', val: 'Marco' },
                                 { col: 'eta', val: '25' },
                             ],
                             ruleLabel: 'UNIQUE (email)',
                             verdict: 'block',
                             sqlState: '23505',
-                            reason: 'Chiave duplicata: "sara@mail.it" è già usata dalla riga id = 1.',
+                            reason: 'Chiave duplicata: "gabriella@mail.it" è già usata dalla riga id = 1.',
                             existingColumns: ['id', 'email', 'nome', 'eta'],
                             existingRows: [
-                                { cells: { id: '1', email: 'sara@mail.it', nome: 'Sara', eta: '22' }, highlight: 'conflict' },
+                                { cells: { id: '1', email: 'gabriella@mail.it', nome: 'Gabriella', eta: '22' }, highlight: 'conflict' },
                             ],
                         },
                     },
@@ -1700,14 +1767,14 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 frames: [
                     {
                         badge: 'Step 1 · Test che viola CHECK (eta = 10)',
-                        caption: 'Proviamo a inserire Luca con eta = 10: la regola (10 >= 14) è FALSA e PostgreSQL rifiuta la riga.',
-                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('luca@mail.it', 'Luca', 10);",
+                        caption: 'Proviamo a inserire Diego con eta = 10: la regola (10 >= 14) è FALSA e PostgreSQL rifiuta la riga.',
+                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('diego@mail.it', 'Diego', 10);",
                         scene: {
                             kind: 'constraint-gate',
                             tableName: 'studenti',
                             incomingValues: [
-                                { col: 'email', val: 'luca@mail.it' },
-                                { col: 'nome', val: 'Luca' },
+                                { col: 'email', val: 'diego@mail.it' },
+                                { col: 'nome', val: 'Diego' },
                                 { col: 'eta', val: '10', highlight: 'error' },
                             ],
                             ruleLabel: 'CHECK (eta >= 14)',
@@ -1716,20 +1783,20 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             reason: 'Condizione violata: 10 non è >= 14. Nessuna riga è stata inserita.',
                             existingColumns: ['id', 'email', 'nome', 'eta'],
                             existingRows: [
-                                { cells: { id: '1', email: 'sara@mail.it', nome: 'Sara', eta: '22' }, highlight: 'normal' },
+                                { cells: { id: '1', email: 'gabriella@mail.it', nome: 'Gabriella', eta: '22' }, highlight: 'normal' },
                             ],
                         },
                     },
                     {
                         badge: 'Step 2 · Test valido (eta = 18)',
-                        caption: 'Correggendo eta = 18, la condizione (18 >= 14) è VERA e Luca viene salvato regolarmente.',
-                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('luca@mail.it', 'Luca', 18);",
+                        caption: 'Correggendo eta = 18, la condizione (18 >= 14) è VERA e Diego viene salvato regolarmente.',
+                        commandSql: "INSERT INTO studenti (email, nome, eta) VALUES ('diego@mail.it', 'Diego', 18);",
                         scene: {
                             kind: 'constraint-gate',
                             tableName: 'studenti',
                             incomingValues: [
-                                { col: 'email', val: 'luca@mail.it', highlight: 'ok' },
-                                { col: 'nome', val: 'Luca', highlight: 'ok' },
+                                { col: 'email', val: 'diego@mail.it', highlight: 'ok' },
+                                { col: 'nome', val: 'Diego', highlight: 'ok' },
                                 { col: 'eta', val: '18', highlight: 'ok' },
                             ],
                             ruleLabel: 'CHECK (eta >= 14)',
@@ -1737,8 +1804,8 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             reason: '18 >= 14 è VERO: lo scudo approva il salvataggio.',
                             existingColumns: ['id', 'email', 'nome', 'eta'],
                             existingRows: [
-                                { cells: { id: '1', email: 'sara@mail.it', nome: 'Sara', eta: '22' }, highlight: 'normal' },
-                                { cells: { id: '2', email: 'luca@mail.it', nome: 'Luca', eta: '18' }, highlight: 'inserted' },
+                                { cells: { id: '1', email: 'gabriella@mail.it', nome: 'Gabriella', eta: '22' }, highlight: 'normal' },
+                                { cells: { id: '2', email: 'diego@mail.it', nome: 'Diego', eta: '18' }, highlight: 'inserted' },
                             ],
                         },
                     },
@@ -1750,7 +1817,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
             { command: 'PRIMARY KEY (col1, col2)', effect: 'Chiave primaria composita: vieta duplicati sulla combinazione di più colonne.' },
             { command: 'NOT NULL', effect: 'Impedisce valori mancanti (errore 23502).' },
             { command: 'DEFAULT valore', effect: 'Compila la colonna in automatico se omessa.' },
-            { command: 'UNIQUE', effect: 'Vieta duplicati nella colonna (errore 23505).' },
+            { command: 'UNIQUE', effect: 'Vieta duplicati nella colonna (errore 23505) creando automaticamente un indice univoco (vedi Fase 5).' },
             { command: 'CHECK (condizione)', effect: 'Impone una regola logica personalizzata (errore 23514).' },
         ],
         goldenRule:
@@ -1764,7 +1831,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
         conceptId: 'dml-mutations-returning',
         phaseLabel: 'Fase 2 · Struttura (DDL) & Dati (DML)',
         title: 'Dati (DML): INSERT, UPDATE, DELETE e RETURNING',
-        subtitle: 'Scopri i comandi sui Dati (DML — Data Manipulation Language): come cambiano le righe in PostgreSQL, perché un UPDATE sposta il ctid (MVCC) e come fare Upsert atomici.',
+        subtitle: 'Scopri i comandi sui Dati (DML — Data Manipulation Language): come cambiano le righe in PostgreSQL, perché un UPDATE sposta il ctid — l’indirizzo fisico (pagina, posizione) della riga sul disco — tramite MVCC (controllo della concorrenza multi-versione) e come fare Upsert (UPDATE + INSERT).',
         concepts: [
             {
                 id: 'insert-returning',
@@ -1795,7 +1862,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 frames: [
                     {
                         badge: 'Step 1 · Tabella magazzino iniziale',
-                        caption: 'La tabella contiene 3 prodotti con i rispettivi indirizzi fisici ctid.',
+                        caption: 'La tabella contiene 3 prodotti con i rispettivi ctid, cioè l’indirizzo fisico (pagina, posizione) di ciascuna riga sul disco.',
                         scene: {
                             kind: 'table-flow',
                             tableName: 'magazzino',
@@ -1845,7 +1912,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 label: 'UPDATE & MVCC',
                 title: '2. UPDATE e MVCC — Modificare le righe',
                 explanation:
-                    'UPDATE modifica solo le righe filtrate dal WHERE. Curiosità da Senior: in PostgreSQL (MVCC) un UPDATE non sovrascrive fisicamente la vecchia riga, ma ne crea una nuova versione spostando il ctid!',
+                    'UPDATE modifica solo le righe filtrate dal WHERE. Approfondimento: grazie a MVCC (controllo della concorrenza multi-versione), in PostgreSQL un UPDATE non sovrascrive fisicamente la vecchia riga, ma ne crea una nuova versione spostandone il ctid — l’indirizzo fisico (pagina, posizione) della riga sul disco.',
                 anatomyTitle: 'Anatomia di UPDATE',
                 anatomyLines: [
                     {
@@ -1969,7 +2036,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 label: 'ON CONFLICT',
                 title: '4. ON CONFLICT (Upsert) — Inserisci o Aggiorna',
                 explanation:
-                    'Quando importi dati che potrebbero già esistere (es. stesso sku), ON CONFLICT intercetta il duplicato e trasforma l’INSERT in un UPDATE atomico senza generare errori.',
+                    'Un Upsert (fusione di UPDATE + INSERT) serve quando importi dati che potrebbero già esistere (es. stesso sku): ON CONFLICT intercetta il duplicato e trasforma l’INSERT in un UPDATE atomico senza generare errori.',
                 anatomyTitle: 'Anatomia di un Upsert PostgreSQL',
                 anatomyLines: [
                     {
