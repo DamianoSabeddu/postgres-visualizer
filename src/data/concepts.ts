@@ -1,4 +1,4 @@
-import type { TableSchema } from '../services/db'
+import type { ForeignKeyRelation, TableSchema, TableSnapshot } from '../services/db'
 
 export interface ValidationContext {
     rows: Record<string, any>[]
@@ -8,6 +8,9 @@ export interface ValidationContext {
     lastErrorSqlState: string | null
     lastSql: string
     sourceRows: Record<string, any>[]
+    tablesData?: Record<string, TableSnapshot>
+    tablesSchemas?: Record<string, TableSchema>
+    foreignKeys?: ForeignKeyRelation[]
 }
 
 export interface ConceptChallenge {

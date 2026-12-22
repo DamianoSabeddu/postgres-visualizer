@@ -2,6 +2,29 @@ import { PGlite } from '@electric-sql/pglite'
 
 export type ConstraintType = 'PRIMARY KEY' | 'UNIQUE' | 'CHECK' | 'FOREIGN KEY'
 
+export type ForeignKeyAction =
+  | 'NO ACTION'
+  | 'RESTRICT'
+  | 'CASCADE'
+  | 'SET NULL'
+  | 'SET DEFAULT'
+
+export interface ForeignKeyRelation {
+  constraintName: string
+  sourceTable: string
+  sourceColumns: string[]
+  targetTable: string
+  targetColumns: string[]
+  onDelete: ForeignKeyAction
+  onUpdate: ForeignKeyAction
+}
+
+export interface TableSnapshot {
+  tableName: string
+  fields: string[]
+  rows: Record<string, any>[]
+}
+
 export interface TableConstraintSchema {
   name: string
   type: ConstraintType
@@ -50,6 +73,62 @@ const mapConstraintType = (code: string): ConstraintType | null => {
     default:
       return null
   }
+}
+
+const mapForeignKeyAction = (code: string): ForeignKeyAction => {
+  switch (code) {
+    case 'r':
+      return 'RESTRICT'
+    case 'c':
+      return 'CASCADE'
+    case 'n':
+      return 'SET NULL'
+    case 'd':
+      return 'SET DEFAULT'
+    case 'a':
+    default:
+      return 'NO ACTION'
+  }
+}
+
+const parsePgTextArray = (raw: unknown): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item))
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed === '{}' || trimmed === '') return []
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      const inner = trimmed.slice(1, -1)
+      const result: string[] = []
+      let current = ''
+      let inQuotes = false
+      let escaped = false
+      for (let i = 0; i < inner.length; i++) {
+        const ch = inner[i]!
+        if (escaped) {
+          current += ch
+          escaped = false
+        } else if (ch === '\\') {
+          escaped = true
+        } else if (ch === '"') {
+          inQuotes = !inQuotes
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current)
+          current = ''
+        } else {
+          current += ch
+        }
+      }
+      result.push(current)
+      return result
+    }
+  }
+  return []
+}
+
+const quoteIdentifier = (identifier: string): string => {
+  return `"${identifier.replace(/"/g, '""')}"`
 }
 
 export const initDb = async (seedSql: string): Promise<void> => {
@@ -129,7 +208,7 @@ export const fetchTableSchema = async (tableName: string): Promise<TableSchema |
     name: string
     type: string
     definition: string
-    columns: string[]
+    columns: string[] | string
   }>(
     `
     SELECT
@@ -137,7 +216,7 @@ export const fetchTableSchema = async (tableName: string): Promise<TableSchema |
       con.contype::text AS type,
       pg_catalog.pg_get_constraintdef(con.oid) AS definition,
       ARRAY(
-        SELECT att.attname
+        SELECT att.attname::text
         FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
         JOIN pg_catalog.pg_attribute att
           ON att.attrelid = con.conrelid AND att.attnum = k.attnum
@@ -161,7 +240,7 @@ export const fetchTableSchema = async (tableName: string): Promise<TableSchema |
       name: row.name,
       type: mappedType,
       definition: row.definition,
-      columns: Array.isArray(row.columns) ? row.columns : [],
+      columns: parsePgTextArray(row.columns),
     })
   }
 
@@ -206,11 +285,104 @@ export const fetchTableSchema = async (tableName: string): Promise<TableSchema |
   }
 }
 
-export const fetchSourceWithCtid = async (tableName: string): Promise<any[]> => {
+export const fetchForeignKeys = async (): Promise<ForeignKeyRelation[]> => {
   const db = getDb()
-  const safeTable = tableName.replace(/[^a-zA-Z0-9_]/g, '')
-  const res = await db.query(`SELECT ctid::text AS _ctid, * FROM "${safeTable}";`)
-  return res.rows
+  const res = await db.query<{
+    constraint_name: string
+    source_table: string
+    source_columns: string[] | string
+    target_table: string
+    target_columns: string[] | string
+    on_delete_code: string
+    on_update_code: string
+  }>(`
+    SELECT
+      con.conname AS constraint_name,
+      src_c.relname AS source_table,
+      ARRAY(
+        SELECT att.attname::text
+        FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute att
+          ON att.attrelid = con.conrelid AND att.attnum = k.attnum
+        ORDER BY k.ord
+      ) AS source_columns,
+      tgt_c.relname AS target_table,
+      ARRAY(
+        SELECT att.attname::text
+        FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute att
+          ON att.attrelid = con.confrelid AND att.attnum = k.attnum
+        ORDER BY k.ord
+      ) AS target_columns,
+      con.confdeltype::text AS on_delete_code,
+      con.confupdtype::text AS on_update_code
+    FROM pg_catalog.pg_constraint con
+    JOIN pg_catalog.pg_class src_c ON src_c.oid = con.conrelid
+    JOIN pg_catalog.pg_namespace src_n ON src_n.oid = src_c.relnamespace
+    JOIN pg_catalog.pg_class tgt_c ON tgt_c.oid = con.confrelid
+    JOIN pg_catalog.pg_namespace tgt_n ON tgt_n.oid = tgt_c.relnamespace
+    WHERE con.contype = 'f'
+      AND src_n.nspname = 'public'
+      AND tgt_n.nspname = 'public'
+    ORDER BY src_c.relname, con.conname;
+  `)
+
+  return res.rows.map((row) => ({
+    constraintName: row.constraint_name,
+    sourceTable: row.source_table,
+    sourceColumns: parsePgTextArray(row.source_columns),
+    targetTable: row.target_table,
+    targetColumns: parsePgTextArray(row.target_columns),
+    onDelete: mapForeignKeyAction(row.on_delete_code),
+    onUpdate: mapForeignKeyAction(row.on_update_code),
+  }))
+}
+
+export const fetchTableSnapshot = async (tableName: string): Promise<TableSnapshot> => {
+  const db = getDb()
+  const safeName = tableName.replace(/"/g, '')
+  const res = await db.query<Record<string, any>>(
+    `SELECT ctid::text AS _ctid, * FROM ${quoteIdentifier(safeName)};`
+  )
+  const fields = Array.isArray(res.fields)
+    ? res.fields.map((f) => f.name).filter((name) => name !== '_ctid')
+    : []
+
+  return {
+    tableName: safeName,
+    fields,
+    rows: res.rows,
+  }
+}
+
+export const fetchAllTableSnapshots = async (
+  tableNames?: string[]
+): Promise<Record<string, TableSnapshot>> => {
+  const tables = tableNames ?? (await fetchPublicTables())
+  const snapshots: Record<string, TableSnapshot> = {}
+  for (const tableName of tables) {
+    snapshots[tableName] = await fetchTableSnapshot(tableName)
+  }
+  return snapshots
+}
+
+export const fetchAllTableSchemas = async (
+  tableNames?: string[]
+): Promise<Record<string, TableSchema>> => {
+  const tables = tableNames ?? (await fetchPublicTables())
+  const schemas: Record<string, TableSchema> = {}
+  for (const tableName of tables) {
+    const schema = await fetchTableSchema(tableName)
+    if (schema) {
+      schemas[tableName] = schema
+    }
+  }
+  return schemas
+}
+
+export const fetchSourceWithCtid = async (tableName: string): Promise<any[]> => {
+  const snapshot = await fetchTableSnapshot(tableName)
+  return snapshot.rows
 }
 
 export const fetchMatchingCtids = async (
