@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
 	ArrowLeft,
 	ArrowRight,
 	ArrowDown,
 	RotateCcw,
 	Key,
+	Link2,
 	Table,
 	Database,
 	ShieldCheck,
@@ -14,7 +15,15 @@ import {
 	Terminal,
 	Sparkles,
 } from "lucide-vue-next";
-import type { WhiteboardFrame, FlowRow, SkeletonCol } from "../../data/lessons";
+import type {
+	WhiteboardFrame,
+	FlowRow,
+	SkeletonCol,
+	RelationGraphEdge,
+	RelationGraphEdgeState,
+	RelationGraphRow,
+	RelationGraphTable,
+} from "../../data/lessons";
 
 const props = defineProps<{
 	frames: WhiteboardFrame[];
@@ -73,6 +82,460 @@ const getFlowRowClass = (status: FlowRow["status"]) => {
 			return "text-gray-800 dark:text-gray-200";
 	}
 };
+
+// --- LOGICA ARCHI SVG PER SCENA 'relation-graph' ---
+interface ComputedGraphEdge {
+	edge: RelationGraphEdge;
+	d: string;
+	flowPath: string;
+	portX1: number;
+	portY1: number;
+	portX2: number;
+	portY2: number;
+	labelX: number;
+	labelY: number;
+	fkCardX: number;
+	fkCardY: number;
+	isReverseFlow: boolean;
+	dimmed: boolean;
+}
+
+interface UniquePkPort {
+	key: string;
+	x: number;
+	y: number;
+	cardX: number;
+	cardY: number;
+	state: RelationGraphEdgeState;
+	dimmed: boolean;
+}
+
+const graphContainerRef = ref<HTMLElement | null>(null);
+const computedEdges = ref<ComputedGraphEdge[]>([]);
+const uniquePkPorts = ref<UniquePkPort[]>([]);
+const prefersReducedMotion = ref(false);
+let resizeObserver: ResizeObserver | null = null;
+let rafId: number | null = null;
+let reducedMotionQuery: MediaQueryList | null = null;
+
+const updateReducedMotion = () => {
+	prefersReducedMotion.value = Boolean(reducedMotionQuery?.matches);
+};
+
+if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+	reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+	updateReducedMotion();
+	reducedMotionQuery.addEventListener?.("change", updateReducedMotion);
+}
+
+const evalCubicBezier = (
+	x1: number,
+	y1: number,
+	cx1: number,
+	cy1: number,
+	cx2: number,
+	cy2: number,
+	x2: number,
+	y2: number,
+	t: number,
+) => {
+	const u = 1 - t;
+	const tt = t * t;
+	const uu = u * u;
+	const uuu = uu * u;
+	const ttt = tt * t;
+	return {
+		x: uuu * x1 + 3 * uu * t * cx1 + 3 * u * tt * cx2 + ttt * x2,
+		y: uuu * y1 + 3 * uu * t * cy1 + 3 * u * tt * cy2 + ttt * y2,
+	};
+};
+
+const graphSpotlightInfo = computed(() => {
+	const frame = currentFrame.value;
+	if (!frame || frame.scene.kind !== "relation-graph") {
+		return {
+			active: false,
+			activeEdgeIds: new Set<string>(),
+			activeTableIds: new Set<string>(),
+		};
+	}
+
+	const edges = frame.scene.edges;
+	const blockedEdges = edges.filter((e) => e.state === "blocked");
+	if (blockedEdges.length > 0) {
+		const activeEdgeIds = new Set(blockedEdges.map((e) => e.id));
+		const activeTableIds = new Set<string>();
+		for (const e of blockedEdges) {
+			activeTableIds.add(e.fromTableId);
+			activeTableIds.add(e.toTableId);
+		}
+		return { active: true, activeEdgeIds, activeTableIds };
+	}
+
+	const propEdges = edges.filter(
+		(e) =>
+			e.state === "cascade" ||
+			e.state === "set-null" ||
+			e.state === "set-default",
+	);
+	if (propEdges.length > 0 && propEdges.length < edges.length) {
+		const activeEdgeIds = new Set(propEdges.map((e) => e.id));
+		const activeTableIds = new Set<string>();
+		for (const e of propEdges) {
+			activeTableIds.add(e.fromTableId);
+			activeTableIds.add(e.toTableId);
+		}
+		return { active: true, activeEdgeIds, activeTableIds };
+	}
+
+	return {
+		active: false,
+		activeEdgeIds: new Set<string>(),
+		activeTableIds: new Set<string>(),
+	};
+});
+
+const isGraphTableDimmed = (tableId: string): boolean => {
+	if (!graphSpotlightInfo.value.active) return false;
+	return !graphSpotlightInfo.value.activeTableIds.has(tableId);
+};
+
+const computeGraphPaths = () => {
+	const frame = currentFrame.value;
+	const container = graphContainerRef.value;
+	if (!frame || frame.scene.kind !== "relation-graph" || !container) {
+		computedEdges.value = [];
+		uniquePkPorts.value = [];
+		return;
+	}
+
+	const cRect = container.getBoundingClientRect();
+	if (cRect.width === 0 || cRect.height === 0) {
+		computedEdges.value = [];
+		uniquePkPorts.value = [];
+		return;
+	}
+
+	const edges = frame.scene.edges;
+	const isJunction = frame.scene.layout === "junction";
+	const spotlight = graphSpotlightInfo.value;
+
+	const incomingByTarget = new Map<string, string[]>();
+	for (const edge of edges) {
+		const targetKey = `${edge.toTableId}:${edge.toColKey}`;
+		const list = incomingByTarget.get(targetKey) ?? [];
+		list.push(edge.id);
+		incomingByTarget.set(targetKey, list);
+	}
+
+	const nextEdges: ComputedGraphEdge[] = [];
+	const pkPortMap = new Map<string, UniquePkPort>();
+
+	for (const edge of edges) {
+		const fromCard = container.querySelector<HTMLElement>(
+			`[data-cw-table="${edge.fromTableId}"]`,
+		);
+		const toCard = container.querySelector<HTMLElement>(
+			`[data-cw-table="${edge.toTableId}"]`,
+		);
+		if (!fromCard || !toCard) continue;
+
+		const sRect = fromCard.getBoundingClientRect();
+		const tRect = toCard.getBoundingClientRect();
+		const dimmed =
+			spotlight.active && !spotlight.activeEdgeIds.has(edge.id);
+
+		const isReverseFlow =
+			edge.state === "cascade" ||
+			edge.state === "set-null" ||
+			edge.state === "set-default";
+
+		const targetKey = `${edge.toTableId}:${edge.toColKey}`;
+
+		if (isJunction) {
+			// Piramide rovesciata M:N: Tabella Ponte sotto -> Entità A (alto-sx) & Entità B (alto-dx)
+			const toIsLeft =
+				tRect.left + tRect.width / 2 < sRect.left + sRect.width / 2;
+
+			const portX1 =
+				sRect.left - cRect.left + sRect.width * (toIsLeft ? 0.28 : 0.72);
+			const portY1 = sRect.top - cRect.top;
+
+			const portX2 = tRect.left - cRect.left + tRect.width * 0.5;
+			const portY2 = tRect.bottom - cRect.top;
+
+			// Ferma la linea 6px prima dei port dot così le punte non toccano mai il pallino
+			const pathY1 = portY1 - 6;
+			const pathY2 = portY2 + 6;
+			const cy = (pathY1 + pathY2) / 2;
+
+			const forwardPath = `M ${portX1} ${pathY1} C ${portX1} ${cy}, ${portX2} ${cy}, ${portX2} ${pathY2}`;
+			const reversePath = `M ${portX2} ${pathY2} C ${portX2} ${cy}, ${portX1} ${cy}, ${portX1} ${pathY1}`;
+			const pt = evalCubicBezier(
+				portX1,
+				pathY1,
+				portX1,
+				cy,
+				portX2,
+				cy,
+				portX2,
+				pathY2,
+				0.5,
+			);
+
+			nextEdges.push({
+				edge,
+				d: forwardPath,
+				flowPath: isReverseFlow ? reversePath : forwardPath,
+				portX1,
+				portY1,
+				portX2,
+				portY2,
+				labelX: pt.x,
+				labelY: pt.y,
+				fkCardX: portX1 + (toIsLeft ? -16 : 16),
+				fkCardY: portY1 - 14,
+				isReverseFlow,
+				dimmed,
+			});
+
+			if (!pkPortMap.has(targetKey)) {
+				pkPortMap.set(targetKey, {
+					key: targetKey,
+					x: portX2,
+					y: portY2,
+					cardX: portX2 + (toIsLeft ? -16 : 16),
+					cardY: portY2 + 14,
+					state: edge.state ?? "normal",
+					dimmed,
+				});
+			}
+			continue;
+		}
+
+		// Layout parent-children con corridoio orizzontale garantito (136px)
+		const fromHeader = fromCard.querySelector<HTMLElement>(
+			`[data-cw-anchor="${edge.fromTableId}:${edge.fromColKey}"]`,
+		);
+		const toHeader = toCard.querySelector<HTMLElement>(
+			`[data-cw-anchor="${edge.toTableId}:${edge.toColKey}"]`,
+		);
+
+		const isFromRight = sRect.left > tRect.left + 8;
+		const portX1 = isFromRight
+			? sRect.left - cRect.left
+			: sRect.right - cRect.left;
+		const portX2 = isFromRight
+			? tRect.right - cRect.left
+			: tRect.left - cRect.left;
+
+		const portY1 = fromHeader
+			? fromHeader.getBoundingClientRect().top +
+				fromHeader.getBoundingClientRect().height / 2 -
+				cRect.top
+			: sRect.top + sRect.height / 2 - cRect.top;
+
+		const baseY2 = toHeader
+			? toHeader.getBoundingClientRect().top +
+				toHeader.getBoundingClientRect().height / 2 -
+				cRect.top
+			: tRect.top + tRect.height / 2 - cRect.top;
+
+		const incomingList = incomingByTarget.get(targetKey) ?? [edge.id];
+		const targetIdx = Math.max(incomingList.indexOf(edge.id), 0);
+		const targetCount = incomingList.length;
+		// Offset simmetrici -5px, 0, +5px sul punto di arrivo
+		const spreadOffset =
+			targetCount > 1 ? (targetIdx - (targetCount - 1) / 2) * 5 : 0;
+		const arriveY2 = Math.min(
+			Math.max(baseY2 + spreadOffset, tRect.top - cRect.top + 10),
+			tRect.bottom - cRect.top - 10,
+		);
+
+		const dir = portX2 >= portX1 ? 1 : -1;
+		// Ferma la curva 6px prima di entrambi i port dot
+		const pathX1 = portX1 + dir * 6;
+		const pathX2 = portX2 - dir * 6;
+
+		const dx = Math.max(Math.abs(pathX2 - pathX1) * 0.45, 32);
+		const cx1 = pathX1 + dir * dx;
+		const cx2 = pathX2 - dir * dx;
+
+		const forwardPath = `M ${pathX1} ${portY1} C ${cx1} ${portY1}, ${cx2} ${arriveY2}, ${pathX2} ${arriveY2}`;
+		const reversePath = `M ${pathX2} ${arriveY2} C ${cx2} ${arriveY2}, ${cx1} ${portY1}, ${pathX1} ${portY1}`;
+
+		// Badge centrato esattamente nel corridoio libero (t = 0.5)
+		const pt = evalCubicBezier(
+			pathX1,
+			portY1,
+			cx1,
+			portY1,
+			cx2,
+			arriveY2,
+			pathX2,
+			arriveY2,
+			0.5,
+		);
+
+		nextEdges.push({
+			edge,
+			d: forwardPath,
+			flowPath: isReverseFlow ? reversePath : forwardPath,
+			portX1,
+			portY1,
+			portX2,
+			portY2: baseY2,
+			labelX: pt.x,
+			labelY: pt.y,
+			fkCardX: portX1 + dir * 16,
+			fkCardY: portY1 - 14,
+			isReverseFlow,
+			dimmed,
+		});
+
+		const existingPk = pkPortMap.get(targetKey);
+		const edgeState = edge.state ?? "normal";
+		if (!existingPk || (!dimmed && existingPk.dimmed)) {
+			pkPortMap.set(targetKey, {
+				key: targetKey,
+				x: portX2,
+				y: baseY2,
+				cardX: portX2 - dir * 16,
+				cardY: baseY2 - 16,
+				state: edgeState,
+				dimmed,
+			});
+		}
+	}
+
+	computedEdges.value = nextEdges;
+	uniquePkPorts.value = Array.from(pkPortMap.values());
+};
+
+const scheduleComputePaths = () => {
+	nextTick(() => {
+		if (rafId !== null) cancelAnimationFrame(rafId);
+		rafId = requestAnimationFrame(() => {
+			rafId = null;
+			computeGraphPaths();
+		});
+	});
+};
+
+watch(graphContainerRef, (el) => {
+	resizeObserver?.disconnect();
+	resizeObserver = null;
+	if (el && typeof ResizeObserver !== "undefined") {
+		resizeObserver = new ResizeObserver(() => {
+			scheduleComputePaths();
+		});
+		resizeObserver.observe(el);
+		scheduleComputePaths();
+	}
+});
+
+watch(
+	() => [props.frameIndex, props.frames],
+	() => {
+		scheduleComputePaths();
+	},
+	{ immediate: true },
+);
+
+onBeforeUnmount(() => {
+	resizeObserver?.disconnect();
+	resizeObserver = null;
+	reducedMotionQuery?.removeEventListener?.("change", updateReducedMotion);
+	if (rafId !== null) {
+		cancelAnimationFrame(rafId);
+		rafId = null;
+	}
+});
+
+const getGraphTablesByPosition = (
+	tables: RelationGraphTable[],
+	pos: RelationGraphTable["position"],
+) => tables.filter((t) => t.position === pos);
+
+const getGraphRowClass = (status: RelationGraphRow["status"]) => {
+	switch (status) {
+		case "highlight":
+			return "bg-emerald-50/85 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 font-semibold";
+		case "updated":
+			return "bg-sky-50/90 dark:bg-sky-950/40 text-sky-950 dark:text-sky-100";
+		case "deleted":
+			return "bg-red-50/85 dark:bg-red-950/40 text-red-700 dark:text-red-300 opacity-80 line-through";
+		case "blocked":
+			return "bg-red-50/90 dark:bg-red-950/50 text-red-800 dark:text-red-200 font-semibold";
+		default:
+			return "text-gray-700 dark:text-gray-300";
+	}
+};
+
+const getEdgeStrokeClass = (state?: RelationGraphEdgeState) => {
+	switch (state) {
+		case "active":
+		case "set-default":
+			return "stroke-emerald-500 dark:stroke-emerald-400";
+		case "blocked":
+			return "stroke-red-500 dark:stroke-red-400";
+		case "cascade":
+			return "stroke-rose-500 dark:stroke-rose-400";
+		case "set-null":
+			return "stroke-sky-500 dark:stroke-sky-400";
+		default:
+			return "stroke-slate-300 dark:stroke-slate-600";
+	}
+};
+
+const getEdgeDotClass = (state?: RelationGraphEdgeState) => {
+	switch (state) {
+		case "active":
+		case "set-default":
+			return "fill-emerald-500 dark:fill-emerald-400";
+		case "blocked":
+			return "fill-red-500 dark:fill-red-400";
+		case "cascade":
+			return "fill-rose-500 dark:fill-rose-400";
+		case "set-null":
+			return "fill-sky-500 dark:fill-sky-400";
+		default:
+			return "fill-slate-400 dark:fill-slate-500";
+	}
+};
+
+const getEdgeMarkerId = (state?: RelationGraphEdgeState) => {
+	switch (state) {
+		case "active":
+			return "cw-arrow-active";
+		case "blocked":
+			return "cw-arrow-blocked";
+		case "cascade":
+			return "cw-arrow-cascade";
+		case "set-null":
+			return "cw-arrow-set-null";
+		case "set-default":
+			return "cw-arrow-set-default";
+		default:
+			return "cw-arrow-normal";
+	}
+};
+
+const getEdgePillClass = (state?: RelationGraphEdgeState) => {
+	switch (state) {
+		case "active":
+		case "set-default":
+			return "bg-emerald-50 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700";
+		case "blocked":
+			return "bg-red-50 dark:bg-red-950/90 text-red-700 dark:text-red-300 border-red-400 dark:border-red-700";
+		case "cascade":
+			return "bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700";
+		case "set-null":
+			return "bg-sky-50 dark:bg-sky-950/90 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700";
+		default:
+			return "bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800";
+	}
+};
 </script>
 
 <template>
@@ -100,7 +563,11 @@ const getFlowRowClass = (status: FlowRow["status"]) => {
 		<div
 			class="p-5 space-y-4 min-h-[220px] flex flex-col justify-between bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#1f2937_1px,transparent_1px)] [background-size:16px_16px]"
 		>
-			<Transition name="wb-fade" mode="out-in">
+			<Transition
+				name="wb-fade"
+				mode="out-in"
+				@after-enter="scheduleComputePaths"
+			>
 				<div :key="frameIndex" class="space-y-4">
 					<!-- Comando SQL reale dello step (se presente) -->
 					<div
@@ -717,6 +1184,908 @@ const getFlowRowClass = (status: FlowRow["status"]) => {
 							</div>
 						</div>
 					</div>
+
+					<!-- SCENA 5: GRAFO RELAZIONI PK ↔ FK CON ARCHI SVG BEZIER -->
+					<div
+						v-else-if="
+							currentFrame.scene.kind === 'relation-graph'
+						"
+						class="space-y-3"
+					>
+						<!-- Fallback responsive compatto su schermi stretti -->
+						<div class="flex flex-wrap gap-2 md:hidden">
+							<div
+								v-for="edge in currentFrame.scene.edges"
+								:key="'mob-' + edge.id"
+								class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-mono font-semibold"
+								:class="getEdgePillClass(edge.state)"
+							>
+								<Link2 :size="10" />
+								<span>
+									{{ edge.fromTableId }}.{{ edge.fromColKey }}
+									→ {{ edge.toTableId }}.{{ edge.toColKey }}
+								</span>
+								<span v-if="edge.cardinality" class="opacity-75">
+									({{ edge.cardinality }})
+								</span>
+								<span v-if="edge.actionLabel" class="font-bold">
+									· {{ edge.actionLabel }}
+								</span>
+							</div>
+						</div>
+
+						<!-- Contenitore grafo con overlay SVG -->
+						<div ref="graphContainerRef" class="relative">
+							<!-- LAYOUT A: PIRAMIDE ROVESCIATA PER M:N (JUNCTION TABLE) -->
+							<div
+								v-if="currentFrame.scene.layout === 'junction'"
+								class="flex flex-col"
+							>
+								<!-- Riga superiore: Entità A (sx) & Entità B (dx) -->
+								<div
+									class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-10 items-start"
+								>
+									<!-- Entità A (left) -->
+									<div class="flex flex-col gap-3 min-w-0">
+										<div
+											v-for="tbl in getGraphTablesByPosition(
+												currentFrame.scene.tables,
+												'left',
+											)"
+											:key="tbl.id"
+											:data-cw-table="tbl.id"
+											class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden"
+										>
+											<div
+												class="px-3 py-1.5 bg-emerald-50/80 dark:bg-emerald-950/45 border-b border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-between gap-2"
+											>
+												<span
+													class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate"
+												>
+													<Table
+														:size="12"
+														class="text-emerald-500 shrink-0"
+													/>
+													<span>{{
+														tbl.tableName
+													}}</span>
+												</span>
+												<span
+													v-if="tbl.role"
+													class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-100/80 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+												>
+													{{ tbl.role }}
+												</span>
+											</div>
+											<div class="overflow-x-auto">
+												<table
+													class="w-full text-left border-collapse font-mono text-[11px]"
+												>
+													<thead>
+														<tr
+															class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+														>
+															<th
+																v-for="col in tbl.columns"
+																:key="col.key"
+																:data-cw-anchor="`${tbl.id}:${col.key}`"
+																class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+															>
+																<span
+																	class="inline-flex items-center gap-1"
+																>
+																	<span>{{
+																		col.label
+																	}}</span>
+																	<span
+																		v-if="
+																			col.badge ===
+																				'PK' ||
+																			col.badge ===
+																				'PK+FK'
+																		"
+																		class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
+																	>
+																		<Key
+																			:size="
+																				8
+																			"
+																		/>
+																		PK
+																	</span>
+																</span>
+															</th>
+														</tr>
+													</thead>
+													<tbody
+														class="divide-y divide-gray-100 dark:divide-gray-800/70"
+													>
+														<tr
+															v-for="row in tbl.rows"
+															:key="row.id"
+															:class="
+																getGraphRowClass(
+																	row.status,
+																)
+															"
+														>
+															<td
+																v-for="col in tbl.columns"
+																:key="col.key"
+																class="px-2.5 py-1.5 whitespace-nowrap"
+															>
+																{{
+																	row.cells[
+																		col.key
+																	]
+																}}
+															</td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+										</div>
+									</div>
+
+									<!-- Entità B (right) -->
+									<div class="flex flex-col gap-3 min-w-0">
+										<div
+											v-for="tbl in getGraphTablesByPosition(
+												currentFrame.scene.tables,
+												'right',
+											)"
+											:key="tbl.id"
+											:data-cw-table="tbl.id"
+											class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden transition-opacity duration-200"
+											:class="
+												isGraphTableDimmed(tbl.id)
+													? 'opacity-35'
+													: 'opacity-100'
+											"
+										>
+											<div
+												class="px-3 py-1.5 bg-emerald-50/80 dark:bg-emerald-950/45 border-b border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-between gap-2"
+											>
+												<span
+													class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate"
+												>
+													<Table
+														:size="12"
+														class="text-emerald-500 shrink-0"
+													/>
+													<span>{{
+														tbl.tableName
+													}}</span>
+												</span>
+												<span
+													v-if="tbl.role"
+													class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-100/80 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+												>
+													{{ tbl.role }}
+												</span>
+											</div>
+											<div class="overflow-x-auto">
+												<table
+													class="w-full text-left border-collapse font-mono text-[11px]"
+												>
+													<thead>
+														<tr
+															class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+														>
+															<th
+																v-for="col in tbl.columns"
+																:key="col.key"
+																:data-cw-anchor="`${tbl.id}:${col.key}`"
+																class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+															>
+																<span
+																	class="inline-flex items-center gap-1"
+																>
+																	<span>{{
+																		col.label
+																	}}</span>
+																	<span
+																		v-if="
+																			col.badge ===
+																				'PK' ||
+																			col.badge ===
+																				'PK+FK'
+																		"
+																		class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
+																	>
+																		<Key
+																			:size="
+																				8
+																			"
+																		/>
+																		PK
+																	</span>
+																</span>
+															</th>
+														</tr>
+													</thead>
+													<tbody
+														class="divide-y divide-gray-100 dark:divide-gray-800/70"
+													>
+														<tr
+															v-for="row in tbl.rows"
+															:key="row.id"
+															:class="
+																getGraphRowClass(
+																	row.status,
+																)
+															"
+														>
+															<td
+																v-for="col in tbl.columns"
+																:key="col.key"
+																class="px-2.5 py-1.5 whitespace-nowrap"
+															>
+																{{
+																	row.cells[
+																		col.key
+																	]
+																}}
+															</td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+										</div>
+									</div>
+								</div>
+
+								<!-- Riga inferiore: Tabella Ponte centrata con corridoio verticale dedicato (~84-96px) -->
+								<div
+									class="mt-6 md:mt-24 flex justify-center min-w-0"
+								>
+									<div
+										v-for="tbl in getGraphTablesByPosition(
+											currentFrame.scene.tables,
+											'center',
+										)"
+										:key="tbl.id"
+										:data-cw-table="tbl.id"
+										class="w-full md:max-w-[360px] rounded-xl border-2 border-purple-300 dark:border-purple-700/80 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden"
+									>
+										<div
+											class="px-3 py-1.5 bg-purple-50/90 dark:bg-purple-950/50 border-b border-purple-200 dark:border-purple-800/70 flex items-center justify-between gap-2"
+										>
+											<span
+												class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-purple-900 dark:text-purple-200 truncate"
+											>
+												<Link2
+													:size="12"
+													class="text-purple-500 shrink-0"
+												/>
+												<span>{{ tbl.tableName }}</span>
+											</span>
+											<span
+												v-if="tbl.role"
+												class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-purple-100 dark:bg-purple-900/70 text-purple-700 dark:text-purple-300"
+											>
+												{{ tbl.role }}
+											</span>
+										</div>
+										<div class="overflow-x-auto">
+											<table
+												class="w-full text-left border-collapse font-mono text-[11px]"
+											>
+												<thead>
+													<tr
+														class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+													>
+														<th
+															v-for="col in tbl.columns"
+															:key="col.key"
+															:data-cw-anchor="`${tbl.id}:${col.key}`"
+															class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+														>
+															<span
+																class="inline-flex items-center gap-1"
+															>
+																<span>{{
+																	col.label
+																}}</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'PK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
+																>
+																	PK
+																</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'FK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300"
+																>
+																	FK
+																</span>
+															</span>
+														</th>
+													</tr>
+												</thead>
+												<tbody
+													class="divide-y divide-gray-100 dark:divide-gray-800/70"
+												>
+													<tr
+														v-for="row in tbl.rows"
+														:key="row.id"
+														:class="
+															getGraphRowClass(
+																row.status,
+															)
+														"
+													>
+														<td
+															v-for="col in tbl.columns"
+															:key="col.key"
+															class="px-2.5 py-1.5 whitespace-nowrap"
+														>
+															{{
+																row.cells[
+																	col.key
+																]
+															}}
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<!-- LAYOUT B: PARENT-CHILDREN CON CORRIDOIO CENTRALE GARANTITO (136px) -->
+							<div
+								v-else
+								class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_136px_minmax(0,1.25fr)] gap-y-4 md:gap-y-0 items-center"
+							>
+								<!-- Colonna 1: Padre (centrata verticalmente per apertura a ventaglio simmetrica) -->
+								<div
+									class="md:col-start-1 self-center flex flex-col gap-3 min-w-0"
+								>
+									<div
+										v-for="tbl in getGraphTablesByPosition(
+											currentFrame.scene.tables,
+											'left',
+										)"
+										:key="tbl.id"
+										:data-cw-table="tbl.id"
+										class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden"
+									>
+										<div
+											class="px-3 py-1.5 bg-emerald-50/80 dark:bg-emerald-950/45 border-b border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-between gap-2"
+										>
+											<span
+												class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate"
+											>
+												<Table
+													:size="12"
+													class="text-emerald-500 shrink-0"
+												/>
+												<span>{{ tbl.tableName }}</span>
+											</span>
+											<span
+												v-if="tbl.role"
+												class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
+											>
+												{{ tbl.role }}
+											</span>
+										</div>
+										<div class="overflow-x-auto">
+											<table
+												class="w-full text-left border-collapse font-mono text-[11px]"
+											>
+												<thead>
+													<tr
+														class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+													>
+														<th
+															v-for="col in tbl.columns"
+															:key="col.key"
+															:data-cw-anchor="`${tbl.id}:${col.key}`"
+															class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+														>
+															<span
+																class="inline-flex items-center gap-1"
+															>
+																<span>{{
+																	col.label
+																}}</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'PK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
+																>
+																	<Key
+																		:size="
+																			8
+																		"
+																	/>
+																	PK
+																</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'FK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300"
+																>
+																	<Link2
+																		:size="
+																			8
+																		"
+																	/>
+																	FK
+																</span>
+															</span>
+														</th>
+													</tr>
+												</thead>
+												<tbody
+													class="divide-y divide-gray-100 dark:divide-gray-800/70"
+												>
+													<tr
+														v-for="row in tbl.rows"
+														:key="row.id"
+														:class="
+															getGraphRowClass(
+																row.status,
+															)
+														"
+													>
+														<td
+															v-for="col in tbl.columns"
+															:key="col.key"
+															class="px-2.5 py-1.5 whitespace-nowrap"
+														>
+															{{
+																row.cells[
+																	col.key
+																]
+															}}
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</div>
+
+								<!-- Colonna 3: Figlie impilate (Colonna 2 = corridoio libero 136px) -->
+								<div
+									class="md:col-start-3 flex flex-col gap-3.5 min-w-0"
+								>
+									<div
+										v-for="tbl in getGraphTablesByPosition(
+											currentFrame.scene.tables,
+											'right',
+										)"
+										:key="tbl.id"
+										:data-cw-table="tbl.id"
+										class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden transition-opacity duration-200"
+										:class="
+											isGraphTableDimmed(tbl.id)
+												? 'opacity-35'
+												: 'opacity-100'
+										"
+									>
+										<div
+											class="px-3 py-1.5 bg-gray-100/85 dark:bg-gray-800/75 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2"
+										>
+											<span
+												class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate"
+											>
+												<Table
+													:size="12"
+													class="text-purple-500 shrink-0"
+												/>
+												<span>{{ tbl.tableName }}</span>
+											</span>
+											<span
+												v-if="tbl.role"
+												class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+											>
+												{{ tbl.role }}
+											</span>
+										</div>
+										<div class="overflow-x-auto">
+											<table
+												class="w-full text-left border-collapse font-mono text-[11px]"
+											>
+												<thead>
+													<tr
+														class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+													>
+														<th
+															v-for="col in tbl.columns"
+															:key="col.key"
+															:data-cw-anchor="`${tbl.id}:${col.key}`"
+															class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+														>
+															<span
+																class="inline-flex items-center gap-1"
+															>
+																<span>{{
+																	col.label
+																}}</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'PK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
+																>
+																	<Key
+																		:size="
+																			8
+																		"
+																	/>
+																	PK
+																</span>
+																<span
+																	v-if="
+																		col.badge ===
+																			'FK' ||
+																		col.badge ===
+																			'PK+FK'
+																	"
+																	class="inline-flex items-center gap-0.5 px-1 rounded text-[8px] font-bold bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300"
+																>
+																	<Link2
+																		:size="
+																			8
+																		"
+																	/>
+																	FK
+																</span>
+															</span>
+														</th>
+													</tr>
+												</thead>
+												<tbody
+													class="divide-y divide-gray-100 dark:divide-gray-800/70"
+												>
+													<tr
+														v-for="row in tbl.rows"
+														:key="row.id"
+														:class="
+															getGraphRowClass(
+																row.status,
+															)
+														"
+													>
+														<td
+															v-for="col in tbl.columns"
+															:key="col.key"
+															class="px-2.5 py-1.5 whitespace-nowrap"
+														>
+															<template
+																v-if="
+																	row.changedCells &&
+																	row
+																		.changedCells[
+																		col.key
+																	]
+																"
+															>
+																<span
+																	class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-200/70 dark:bg-sky-900/70 text-sky-900 dark:text-sky-100"
+																>
+																	<span
+																		class="line-through opacity-70"
+																	>
+																		{{
+																			row
+																				.changedCells[
+																				col
+																					.key
+																			]
+																				?.before
+																		}}
+																	</span>
+																	<ArrowRight
+																		:size="
+																			9
+																		"
+																	/>
+																	<span
+																		class="font-bold"
+																	>
+																		{{
+																			row
+																				.changedCells[
+																				col
+																					.key
+																			]
+																				?.after
+																		}}
+																	</span>
+																</span>
+															</template>
+															<span
+																v-else
+																:class="
+																	row.cells[
+																		col.key
+																	] === 'NULL'
+																		? 'italic text-sky-600 dark:text-sky-400 font-semibold'
+																		: ''
+																"
+															>
+																{{
+																	row.cells[
+																		col.key
+																	]
+																}}
+															</span>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<!-- Overlay SVG curve Bezier dinamiche + particelle animate (desktop md+) -->
+							<svg
+								v-if="computedEdges.length > 0"
+								class="hidden md:block absolute inset-0 w-full h-full pointer-events-none overflow-visible z-10"
+							>
+								<defs>
+									<marker
+										id="cw-arrow-normal"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-slate-400 dark:fill-slate-500"
+										/>
+									</marker>
+									<marker
+										id="cw-arrow-active"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-emerald-500 dark:fill-emerald-400"
+										/>
+									</marker>
+									<marker
+										id="cw-arrow-blocked"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-red-500 dark:fill-red-400"
+										/>
+									</marker>
+									<marker
+										id="cw-arrow-cascade"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-rose-500 dark:fill-rose-400"
+										/>
+									</marker>
+									<marker
+										id="cw-arrow-set-null"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-sky-500 dark:fill-sky-400"
+										/>
+									</marker>
+									<marker
+										id="cw-arrow-set-default"
+										markerWidth="5"
+										markerHeight="5"
+										refX="4.5"
+										refY="2.5"
+										orient="auto"
+									>
+										<path
+											d="M0,0.5 L5,2.5 L0,4.5 L1.2,2.5 Z"
+											class="fill-emerald-500 dark:fill-emerald-400"
+										/>
+									</marker>
+								</defs>
+
+								<g
+									v-for="item in computedEdges"
+									:key="item.edge.id"
+									:class="
+										item.dimmed
+											? 'opacity-25 transition-opacity duration-200'
+											: 'opacity-100 transition-opacity duration-200'
+									"
+								>
+									<!-- Track base morbido -->
+									<path
+										:d="item.flowPath"
+										fill="none"
+										:stroke-width="item.dimmed ? 1.5 : 2.5"
+										stroke-opacity="0.22"
+										:class="
+											getEdgeStrokeClass(item.edge.state)
+										"
+									/>
+									<!-- Curva tratteggiata animata nella direzione logica del flusso -->
+									<path
+										:d="item.flowPath"
+										fill="none"
+										:stroke-width="item.dimmed ? 1.4 : 2"
+										:stroke-dasharray="
+											item.dimmed ? undefined : '6 6'
+										"
+										:marker-end="`url(#${getEdgeMarkerId(item.edge.state)})`"
+										:class="[
+											getEdgeStrokeClass(item.edge.state),
+											item.dimmed
+												? ''
+												: item.edge.state === 'blocked'
+													? 'cw-edge-blocked'
+													: 'cw-edge-flow',
+										]"
+									/>
+									<!-- Particella luminosa (nessuna se bloccato, attenuato o reduced-motion) -->
+									<circle
+										v-if="
+											!item.dimmed &&
+											item.edge.state !== 'blocked' &&
+											!prefersReducedMotion
+										"
+										:key="item.flowPath"
+										r="3.2"
+										:class="
+											getEdgeDotClass(item.edge.state)
+										"
+									>
+										<animateMotion
+											dur="2.2s"
+											repeatCount="indefinite"
+											:path="item.flowPath"
+										/>
+									</circle>
+
+									<!-- Port handle circolare lato FK (8px, fill adattivo Light/Dark) -->
+									<circle
+										:cx="item.portX1"
+										:cy="item.portY1"
+										r="4"
+										stroke-width="2"
+										class="fill-white dark:fill-slate-900"
+										:class="
+											getEdgeStrokeClass(item.edge.state)
+										"
+									/>
+								</g>
+
+								<!-- Port handle circolare deduplicato lato PK (1 per ancora PK unica) -->
+								<circle
+									v-for="pk in uniquePkPorts"
+									:key="'pk-port-' + pk.key"
+									:cx="pk.x"
+									:cy="pk.y"
+									r="4"
+									stroke-width="2"
+									class="fill-white dark:fill-slate-900 transition-opacity duration-200"
+									:class="[
+										getEdgeStrokeClass(pk.state),
+										pk.dimmed ? 'opacity-25' : 'opacity-100',
+									]"
+								/>
+							</svg>
+
+							<!-- Layer badge HTML centrato nel corridoio (t = 0.5) + cardinalità 1 (deduplicata) / N -->
+							<div
+								v-if="computedEdges.length > 0"
+								class="hidden md:block absolute inset-0 pointer-events-none z-20"
+							>
+								<template
+									v-for="item in computedEdges"
+									:key="'lbl-' + item.edge.id"
+								>
+									<!-- Cardinalità N vicino al port FK -->
+									<span
+										:style="{
+											left: `${item.fkCardX}px`,
+											top: `${item.fkCardY}px`,
+										}"
+										class="absolute -translate-x-1/2 -translate-y-1/2 font-mono text-[9px] font-bold text-gray-500 dark:text-gray-400 bg-white/95 dark:bg-gray-900/95 px-1 rounded border border-gray-200/70 dark:border-gray-700/70 transition-opacity duration-200"
+										:class="
+											item.dimmed
+												? 'opacity-25'
+												: 'opacity-100'
+										"
+									>
+										N
+									</span>
+									<!-- Badge centrale compatto -->
+									<div
+										v-if="item.edge.actionLabel"
+										:style="{
+											left: `${item.labelX}px`,
+											top: `${item.labelY}px`,
+										}"
+										class="absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full border shadow-xs font-mono text-[9px] font-bold whitespace-nowrap transition-opacity duration-200"
+										:class="[
+											getEdgePillClass(item.edge.state),
+											item.dimmed
+												? 'opacity-25'
+												: 'opacity-100',
+										]"
+									>
+										{{ item.edge.actionLabel }}
+									</div>
+								</template>
+
+								<!-- Un solo micro-badge 1 per ciascuna ancora PK unica -->
+								<span
+									v-for="pk in uniquePkPorts"
+									:key="'pk-card-' + pk.key"
+									:style="{
+										left: `${pk.cardX}px`,
+										top: `${pk.cardY}px`,
+									}"
+									class="absolute -translate-x-1/2 -translate-y-1/2 font-mono text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-white/95 dark:bg-gray-900/95 px-1 rounded border border-emerald-200/80 dark:border-emerald-800/80 transition-opacity duration-200"
+									:class="
+										pk.dimmed ? 'opacity-25' : 'opacity-100'
+									"
+								>
+									1
+								</span>
+							</div>
+						</div>
+
+						<!-- Nota informativa opzionale -->
+						<p
+							v-if="currentFrame.scene.note"
+							class="text-xs font-mono text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-3 py-2"
+						>
+							{{ currentFrame.scene.note }}
+						</p>
+					</div>
 				</div>
 			</Transition>
 
@@ -792,5 +2161,39 @@ const getFlowRowClass = (status: FlowRow["status"]) => {
 .wb-fade-leave-to {
 	opacity: 0;
 	transform: translateY(-4px);
+}
+
+@keyframes cw-dash-flow {
+	from {
+		stroke-dashoffset: 24;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes cw-pulse-block {
+	0%,
+	100% {
+		stroke-opacity: 0.45;
+	}
+	50% {
+		stroke-opacity: 1;
+	}
+}
+
+.cw-edge-flow {
+	animation: cw-dash-flow 1.2s linear infinite;
+}
+
+.cw-edge-blocked {
+	animation: cw-pulse-block 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cw-edge-flow,
+	.cw-edge-blocked {
+		animation: none;
+	}
 }
 </style>

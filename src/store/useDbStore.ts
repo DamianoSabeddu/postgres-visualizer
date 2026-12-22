@@ -45,6 +45,7 @@ export interface DbErrorInfo {
     constraint: string | null
     column: string | null
     violatedConstraintType: ViolatedConstraintType
+    friendlyExplanation: string | null
 }
 
 const INITIAL_CONCEPT = ROADMAP_CONCEPTS[0]!
@@ -84,21 +85,63 @@ const mapPostgresErrorType = (code: string | null): ViolatedConstraintType => {
         case '23514':
             return 'CHECK'
         case '23503':
+        case '23001':
             return 'FOREIGN KEY'
         default:
             return null
     }
 }
 
+const extractConstraintName = (err: any): string | null => {
+    if (typeof err?.constraint === 'string' && err.constraint.trim()) {
+        return err.constraint.trim()
+    }
+    const text = `${err?.message || ''} ${err?.detail || ''}`
+    const match = text.match(/constraint\s+"([^"]+)"/i)
+    return match?.[1] ?? null
+}
+
+const buildFriendlyErrorExplanation = (
+    code: string | null,
+    message: string,
+    detail: string | null
+): string | null => {
+    if (code !== '23503' && code !== '23001') return null
+
+    const combined = `${message} ${detail || ''}`
+    if (
+        code === '23001' ||
+        /referenced from table/i.test(combined) ||
+        /update or delete on table/i.test(message)
+    ) {
+        const childMatch =
+            detail?.match(/referenced from table\s+"([^"]+)"/i) ??
+            message.match(/on table\s+"([^"]+)"\s*$/i)
+        const childTable = childMatch?.[1]
+        return childTable
+            ? `Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga nella tabella "${childTable}". Elimina o scollega prima i dati dipendenti.`
+            : 'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga in una tabella figlia. Elimina o scollega prima i dati dipendenti.'
+    }
+
+    const parentMatch = detail?.match(/is not present in table\s+"([^"]+)"/i)
+    const parentTable = parentMatch?.[1]
+    return parentTable
+        ? `Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre "${parentTable}". Inserisci prima la riga nella tabella padre (ordine Top-Down) oppure usa un id già esistente.`
+        : 'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre. Inserisci prima la riga padre (ordine Top-Down) oppure usa un id esistente.'
+}
+
 const parseDbError = (err: any): DbErrorInfo => {
     const code = typeof err?.code === 'string' ? err.code : null
+    const message = err?.message || 'Errore durante l’esecuzione della query.'
+    const detail = typeof err?.detail === 'string' ? err.detail : null
     return {
-        message: err?.message || 'Errore durante l’esecuzione della query.',
+        message,
         code,
-        detail: typeof err?.detail === 'string' ? err.detail : null,
-        constraint: typeof err?.constraint === 'string' ? err.constraint : null,
+        detail,
+        constraint: extractConstraintName(err),
         column: typeof err?.column === 'string' ? err.column : null,
         violatedConstraintType: mapPostgresErrorType(code),
+        friendlyExplanation: buildFriendlyErrorExplanation(code, message, detail),
     }
 }
 
@@ -351,6 +394,7 @@ export const useDbStore = defineStore('db', () => {
                 constraint: null,
                 column: null,
                 violatedConstraintType: null,
+                friendlyExplanation: null,
             })
             results.value = []
             matchedCtids.value = new Set()
