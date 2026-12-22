@@ -5,11 +5,14 @@ import {
     executeSql,
     executeMultiSql,
     resetDatabase,
-    fetchSourceWithCtid,
     fetchMatchingCtids,
-    fetchTableSchema,
     fetchPublicTables,
+    fetchAllTableSchemas,
+    fetchAllTableSnapshots,
+    fetchForeignKeys,
+    type ForeignKeyRelation,
     type TableSchema,
+    type TableSnapshot,
 } from '../services/db'
 import { analyzeSql, type QueryMetadata } from '../services/ast'
 import {
@@ -42,6 +45,7 @@ export interface DbErrorInfo {
     constraint: string | null
     column: string | null
     violatedConstraintType: ViolatedConstraintType
+    friendlyExplanation: string | null
 }
 
 const INITIAL_CONCEPT = ROADMAP_CONCEPTS[0]!
@@ -81,21 +85,63 @@ const mapPostgresErrorType = (code: string | null): ViolatedConstraintType => {
         case '23514':
             return 'CHECK'
         case '23503':
+        case '23001':
             return 'FOREIGN KEY'
         default:
             return null
     }
 }
 
+const extractConstraintName = (err: any): string | null => {
+    if (typeof err?.constraint === 'string' && err.constraint.trim()) {
+        return err.constraint.trim()
+    }
+    const text = `${err?.message || ''} ${err?.detail || ''}`
+    const match = text.match(/constraint\s+"([^"]+)"/i)
+    return match?.[1] ?? null
+}
+
+const buildFriendlyErrorExplanation = (
+    code: string | null,
+    message: string,
+    detail: string | null
+): string | null => {
+    if (code !== '23503' && code !== '23001') return null
+
+    const combined = `${message} ${detail || ''}`
+    if (
+        code === '23001' ||
+        /referenced from table/i.test(combined) ||
+        /update or delete on table/i.test(message)
+    ) {
+        const childMatch =
+            detail?.match(/referenced from table\s+"([^"]+)"/i) ??
+            message.match(/on table\s+"([^"]+)"\s*$/i)
+        const childTable = childMatch?.[1]
+        return childTable
+            ? `Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga nella tabella "${childTable}". Elimina o scollega prima i dati dipendenti.`
+            : 'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga in una tabella figlia. Elimina o scollega prima i dati dipendenti.'
+    }
+
+    const parentMatch = detail?.match(/is not present in table\s+"([^"]+)"/i)
+    const parentTable = parentMatch?.[1]
+    return parentTable
+        ? `Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre "${parentTable}". Inserisci prima la riga nella tabella padre (ordine Top-Down) oppure usa un id già esistente.`
+        : 'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre. Inserisci prima la riga padre (ordine Top-Down) oppure usa un id esistente.'
+}
+
 const parseDbError = (err: any): DbErrorInfo => {
     const code = typeof err?.code === 'string' ? err.code : null
+    const message = err?.message || 'Errore durante l’esecuzione della query.'
+    const detail = typeof err?.detail === 'string' ? err.detail : null
     return {
-        message: err?.message || 'Errore durante l’esecuzione della query.',
+        message,
         code,
-        detail: typeof err?.detail === 'string' ? err.detail : null,
-        constraint: typeof err?.constraint === 'string' ? err.constraint : null,
+        detail,
+        constraint: extractConstraintName(err),
         column: typeof err?.column === 'string' ? err.column : null,
         violatedConstraintType: mapPostgresErrorType(code),
+        friendlyExplanation: buildFriendlyErrorExplanation(code, message, detail),
     }
 }
 
@@ -247,6 +293,11 @@ export const useDbStore = defineStore('db', () => {
     const activeSchema = ref<TableSchema | null>(null)
     const previousSchema = ref<TableSchema | null>(null)
 
+    const tablesData = ref<Record<string, TableSnapshot>>({})
+    const tablesSchemas = ref<Record<string, TableSchema>>({})
+    const foreignKeys = ref<ForeignKeyRelation[]>([])
+    const tablesDmlDiffs = ref<Record<string, RowDiff[]>>({})
+
     const sourceRows = ref<any[]>([])
     const results = ref<any[]>([])
     const matchedCtids = ref<Set<string>>(new Set())
@@ -300,12 +351,31 @@ export const useDbStore = defineStore('db', () => {
         currentError.value = info.message
     }
 
+    const resetMultiTableState = () => {
+        tablesData.value = {}
+        tablesSchemas.value = {}
+        foreignKeys.value = []
+        tablesDmlDiffs.value = {}
+    }
+
     const refreshCatalogAndSource = async (tableName: string) => {
-        publicTables.value = await fetchPublicTables()
-        const exists = publicTables.value.includes(tableName)
+        const tables = await fetchPublicTables()
+        publicTables.value = tables
+
+        const [schemas, snapshots, fks] = await Promise.all([
+            fetchAllTableSchemas(tables),
+            fetchAllTableSnapshots(tables),
+            fetchForeignKeys(),
+        ])
+
+        tablesSchemas.value = schemas
+        tablesData.value = snapshots
+        foreignKeys.value = fks
+
+        const exists = tables.includes(tableName)
         if (exists) {
-            activeSchema.value = await fetchTableSchema(tableName)
-            sourceRows.value = await fetchSourceWithCtid(tableName)
+            activeSchema.value = schemas[tableName] ?? null
+            sourceRows.value = snapshots[tableName]?.rows ?? []
         } else {
             activeSchema.value = null
             sourceRows.value = []
@@ -324,10 +394,12 @@ export const useDbStore = defineStore('db', () => {
                 constraint: null,
                 column: null,
                 violatedConstraintType: null,
+                friendlyExplanation: null,
             })
             results.value = []
             matchedCtids.value = new Set()
             dmlDiffs.value = []
+            tablesDmlDiffs.value = {}
             affectedRows.value = null
             queryMeta.value = null
             return
@@ -336,19 +408,26 @@ export const useDbStore = defineStore('db', () => {
         queryMeta.value = meta
         const targetTable = meta.tables[0] || activeTable.value
 
-        // Snapshot preventivo per diff DDL / DML
+        // Snapshot preventivo per diff DDL / DML (anche su tabelle collegate da FK)
         let beforeRows: Record<string, any>[] = []
         let beforeSchema: TableSchema | null = null
+        let beforeTablesSnapshots: Record<string, TableSnapshot> = {}
+        let beforeTablesSchemas: Record<string, TableSchema> = {}
 
         if (meta.operationCategory === 'dml' || meta.operationCategory === 'ddl') {
             try {
-                beforeSchema = await fetchTableSchema(targetTable)
-                if (meta.operationCategory === 'dml' && beforeSchema) {
-                    beforeRows = await fetchSourceWithCtid(targetTable)
+                const currentTables = await fetchPublicTables()
+                beforeTablesSchemas = await fetchAllTableSchemas(currentTables)
+                beforeSchema = beforeTablesSchemas[targetTable] ?? null
+                if (meta.operationCategory === 'dml') {
+                    beforeTablesSnapshots = await fetchAllTableSnapshots(currentTables)
+                    beforeRows = beforeTablesSnapshots[targetTable]?.rows ?? []
                 }
             } catch {
                 beforeRows = []
                 beforeSchema = null
+                beforeTablesSnapshots = {}
+                beforeTablesSchemas = {}
             }
         }
 
@@ -383,8 +462,9 @@ export const useDbStore = defineStore('db', () => {
             if (meta.statementType === 'drop table') {
                 previousSchema.value = beforeSchema
                 dmlDiffs.value = []
+                tablesDmlDiffs.value = {}
                 matchedCtids.value = new Set()
-                publicTables.value = await fetchPublicTables()
+                await refreshCatalogAndSource(activeTable.value)
                 if (targetTable === activeTable.value) {
                     activeSchema.value = null
                     sourceRows.value = []
@@ -398,6 +478,9 @@ export const useDbStore = defineStore('db', () => {
                         lastErrorSqlState: null,
                         lastSql: sqlString,
                         sourceRows: sourceRows.value,
+                        tablesData: tablesData.value,
+                        tablesSchemas: tablesSchemas.value,
+                        foreignKeys: foreignKeys.value,
                     })
                 }
                 return
@@ -409,14 +492,42 @@ export const useDbStore = defineStore('db', () => {
 
             if (meta.statementType === 'select') {
                 dmlDiffs.value = []
-                matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
+                tablesDmlDiffs.value = {}
+                try {
+                    matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
+                } catch {
+                    matchedCtids.value = new Set()
+                }
             } else if (meta.operationCategory === 'dml') {
                 matchedCtids.value = new Set()
                 const pkCols = activeSchema.value?.primaryKeyColumns || beforeSchema?.primaryKeyColumns || []
                 dmlDiffs.value = computeRowDiffs(beforeRows, sourceRows.value, pkCols, meta.statementType)
+
+                const allDiffTables = new Set([
+                    ...Object.keys(beforeTablesSnapshots),
+                    ...publicTables.value,
+                ])
+                const nextTablesDmlDiffs: Record<string, RowDiff[]> = {}
+                for (const tbl of allDiffTables) {
+                    const bRows = beforeTablesSnapshots[tbl]?.rows ?? []
+                    const aRows = tablesData.value[tbl]?.rows ?? []
+                    const tblPkCols =
+                        tablesSchemas.value[tbl]?.primaryKeyColumns ||
+                        beforeTablesSchemas[tbl]?.primaryKeyColumns ||
+                        []
+                    const tblDiffs =
+                        tbl === targetTable
+                            ? dmlDiffs.value
+                            : computeRowDiffs(bRows, aRows, tblPkCols, 'update')
+                    if (tblDiffs.some((d) => d.status !== 'unchanged')) {
+                        nextTablesDmlDiffs[tbl] = tblDiffs
+                    }
+                }
+                tablesDmlDiffs.value = nextTablesDmlDiffs
             } else {
                 matchedCtids.value = new Set()
                 dmlDiffs.value = []
+                tablesDmlDiffs.value = {}
             }
 
             if (!options?.skipValidation) {
@@ -428,6 +539,9 @@ export const useDbStore = defineStore('db', () => {
                     lastErrorSqlState: null,
                     lastSql: sqlString,
                     sourceRows: sourceRows.value,
+                    tablesData: tablesData.value,
+                    tablesSchemas: tablesSchemas.value,
+                    foreignKeys: foreignKeys.value,
                 })
             }
         } catch (err: any) {
@@ -436,6 +550,7 @@ export const useDbStore = defineStore('db', () => {
             results.value = []
             matchedCtids.value = new Set()
             dmlDiffs.value = []
+            tablesDmlDiffs.value = {}
             affectedRows.value = null
 
             if (!options?.skipValidation) {
@@ -447,6 +562,9 @@ export const useDbStore = defineStore('db', () => {
                     lastErrorSqlState: errInfo.code,
                     lastSql: sqlString,
                     sourceRows: sourceRows.value,
+                    tablesData: tablesData.value,
+                    tablesSchemas: tablesSchemas.value,
+                    foreignKeys: foreignKeys.value,
                 })
             }
         }
@@ -456,10 +574,15 @@ export const useDbStore = defineStore('db', () => {
         if (isReady.value || isBooting.value) return
         isBooting.value = true
         try {
+            resetMultiTableState()
             await initDb(activeConcept.value.seedSql)
             activeTable.value = activeConcept.value.defaultTable
             isReady.value = true
-            await runQuery(activeQuery.value, { skipValidation: true })
+            if (activeQuery.value.trim()) {
+                await runQuery(activeQuery.value, { skipValidation: true })
+            } else {
+                await refreshCatalogAndSource(activeTable.value)
+            }
         } catch (err: any) {
             setError(parseDbError(err))
         } finally {
@@ -476,6 +599,7 @@ export const useDbStore = defineStore('db', () => {
         previousSchema.value = null
         dmlDiffs.value = []
         affectedRows.value = null
+        resetMultiTableState()
 
         if (!isReady.value) {
             await bootDatabase()
@@ -484,7 +608,11 @@ export const useDbStore = defineStore('db', () => {
 
         try {
             await resetDatabase(concept.seedSql)
-            await runQuery(concept.starterQuery, { skipValidation: true })
+            if (concept.starterQuery.trim()) {
+                await runQuery(concept.starterQuery, { skipValidation: true })
+            } else {
+                await refreshCatalogAndSource(activeTable.value)
+            }
         } catch (err: any) {
             setError(parseDbError(err))
         }
@@ -498,8 +626,13 @@ export const useDbStore = defineStore('db', () => {
             previousSchema.value = null
             dmlDiffs.value = []
             affectedRows.value = null
+            resetMultiTableState()
             await resetDatabase(activeConcept.value.seedSql)
-            await runQuery(activeConcept.value.starterQuery, { skipValidation: true })
+            if (activeConcept.value.starterQuery.trim()) {
+                await runQuery(activeConcept.value.starterQuery, { skipValidation: true })
+            } else {
+                await refreshCatalogAndSource(activeTable.value)
+            }
             clearError()
         } catch (err: any) {
             setError(parseDbError(err))
@@ -515,6 +648,10 @@ export const useDbStore = defineStore('db', () => {
         publicTables,
         activeSchema,
         previousSchema,
+        tablesData,
+        tablesSchemas,
+        foreignKeys,
+        tablesDmlDiffs,
         sourceRows,
         results,
         matchedCtids,

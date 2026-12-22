@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import {
 	Play,
 	RotateCcw,
+	AlignLeft,
 	AlertCircle,
 	ShieldAlert,
 	Lightbulb,
@@ -11,17 +12,27 @@ import {
 	BookOpen,
 	Table,
 	Layers,
+	GitBranch,
 	CheckCircle2,
+	Maximize2,
+	Minimize2,
 } from "lucide-vue-next";
 import { useDbStore } from "../store/useDbStore";
+import { formatSql } from "../services/sqlFormatter";
 import SqlEditor from "../components/editor/SqlEditor.vue";
 import TableVisualizer from "../components/visualizer/TableVisualizer.vue";
 import SchemaVisualizer from "../components/visualizer/SchemaVisualizer.vue";
+import RelationVisualizer from "../components/visualizer/RelationVisualizer.vue";
 
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
-const activePanel = ref<"data" | "schema">("data");
+const activePanel = ref<"data" | "schema" | "relations">("data");
+const isVisualizerExpanded = ref(false);
+
+const isRelationsMode = computed(
+	() => dbStore.activeConcept.visualizerMode === "relations",
+);
 
 const totalChallenges = computed(
 	() => dbStore.activeConcept.challenges.length,
@@ -51,9 +62,28 @@ const addedSchemaColumns = computed<string[]>(() => {
 });
 
 watch(
+	() => dbStore.activeConcept.id,
+	() => {
+		if (isRelationsMode.value) {
+			activePanel.value = "relations";
+		} else if (dbStore.activeConcept.visualizerMode === "schema") {
+			activePanel.value = "schema";
+		} else if (dbStore.queryMeta?.operationCategory === "ddl") {
+			activePanel.value = "schema";
+		} else {
+			activePanel.value = "data";
+		}
+	},
+	{ immediate: true },
+);
+
+watch(
 	() => dbStore.queryMeta,
 	(meta) => {
 		if (!meta) return;
+		if (isRelationsMode.value) {
+			return;
+		}
 		if (meta.operationCategory === "ddl") {
 			activePanel.value = "schema";
 		} else if (
@@ -70,6 +100,23 @@ const handleExecute = async () => {
 	await dbStore.runQuery(dbStore.activeQuery);
 };
 
+const handleFormat = () => {
+	if (!dbStore.activeQuery.trim()) return;
+	dbStore.activeQuery = formatSql(dbStore.activeQuery);
+};
+
+const handleEditorKeydown = (e: KeyboardEvent) => {
+	if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+		e.preventDefault();
+		handleExecute();
+		return;
+	}
+	if (e.shiftKey && e.altKey && e.code === "KeyF") {
+		e.preventDefault();
+		handleFormat();
+	}
+};
+
 const handleReset = async () => {
 	await dbStore.resetCurrentDataset();
 };
@@ -83,7 +130,8 @@ const toggleHint = (challengeId: string) => {
 	<div class="flex h-full w-full overflow-hidden">
 		<!-- PANNELLO SINISTRO: EDITOR SQL + SCHEDA SFIDE -->
 		<div
-			class="w-1/2 flex flex-col border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 transition-colors duration-300"
+			class="flex flex-col border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 transition-all duration-300"
+			:class="isVisualizerExpanded ? 'w-1/2 lg:w-[35%]' : 'w-1/2'"
 		>
 			<!-- Barra Azioni Editor -->
 			<div
@@ -96,6 +144,16 @@ const toggleHint = (challengeId: string) => {
 				</span>
 
 				<div class="flex items-center gap-2">
+					<button
+						@click="handleFormat"
+						:disabled="!dbStore.activeQuery.trim()"
+						title="Formatta SQL (Shift+Alt+F)"
+						class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+					>
+						<AlignLeft :size="13" />
+						<span>Formatta</span>
+					</button>
+
 					<button
 						@click="handleReset"
 						:disabled="!dbStore.isReady"
@@ -118,11 +176,10 @@ const toggleHint = (challengeId: string) => {
 				</div>
 			</div>
 
-			<!-- Area CodeMirror (supporta Cmd+Invio / Ctrl+Invio) -->
+			<!-- Area CodeMirror (supporta Cmd+Invio / Ctrl+Invio e Shift+Alt+F) -->
 			<div
 				class="flex-1 min-h-[180px] overflow-hidden"
-				@keydown.meta.enter.prevent="handleExecute"
-				@keydown.ctrl.enter.prevent="handleExecute"
+				@keydown="handleEditorKeydown"
 			>
 				<SqlEditor v-model="dbStore.activeQuery" />
 			</div>
@@ -248,56 +305,144 @@ const toggleHint = (challengeId: string) => {
 
 		<!-- PANNELLO DESTRO: DISPATCHER VISUALIZZATORE -->
 		<div
-			class="w-1/2 flex flex-col bg-gray-50 dark:bg-gray-950 transition-colors duration-300 overflow-hidden"
+			class="flex flex-col bg-gray-50 dark:bg-gray-950 transition-all duration-300 overflow-hidden"
+			:class="isVisualizerExpanded ? 'w-1/2 lg:w-[65%]' : 'w-1/2'"
 		>
 			<!-- Barra Header Visualizzatore + Tab Switcher -->
 			<div
-				class="h-10 px-4 border-b border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 flex items-center justify-between shrink-0"
+				class="h-10 px-4 border-b border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 flex items-center justify-between gap-2 shrink-0"
 			>
 				<span
-					class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
+					class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 truncate"
 				>
 					Visualizzatore Esecuzione
 				</span>
 
-				<div
-					class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
-				>
-					<button
-						@click="activePanel = 'data'"
-						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
-						:class="
-							activePanel === 'data'
-								? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-								: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
-						"
+				<div class="flex items-center gap-2 shrink-0">
+					<div
+						class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
 					>
-						<Table :size="12" />
-						<span>Dati & Diff</span>
-					</button>
+						<button
+							v-if="isRelationsMode"
+							@click="activePanel = 'relations'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activePanel === 'relations'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<GitBranch :size="12" />
+							<span>Relazioni</span>
+							<span
+								v-if="dbStore.dbError?.violatedConstraintType === 'FOREIGN KEY'"
+								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
+							/>
+						</button>
+
+						<button
+							@click="activePanel = 'data'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activePanel === 'data'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<Table :size="12" />
+							<span>Dati & Diff</span>
+						</button>
+
+						<button
+							@click="activePanel = 'schema'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activePanel === 'schema'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<Layers :size="12" />
+							<span>Schema & Vincoli</span>
+							<span
+								v-if="dbStore.dbError?.violatedConstraintType"
+								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
+							/>
+						</button>
+					</div>
 
 					<button
-						@click="activePanel = 'schema'"
-						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
-						:class="
-							activePanel === 'schema'
-								? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-								: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+						@click="isVisualizerExpanded = !isVisualizerExpanded"
+						:title="
+							isVisualizerExpanded
+								? 'Ripristina layout 50/50'
+								: 'Espandi visualizzatore (65%)'
 						"
+						class="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
 					>
-						<Layers :size="12" />
-						<span>Schema & Vincoli</span>
-						<span
-							v-if="dbStore.dbError?.violatedConstraintType"
-							class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
-						/>
+						<Minimize2 v-if="isVisualizerExpanded" :size="13" />
+						<Maximize2 v-else :size="13" />
 					</button>
 				</div>
 			</div>
 
+			<!-- Visualizzatore Relazioni Multi-Tabella (Fase 3.1) -->
+			<RelationVisualizer
+				v-if="activePanel === 'relations'"
+				:tables-data="dbStore.tablesData"
+				:tables-schemas="dbStore.tablesSchemas"
+				:foreign-keys="dbStore.foreignKeys"
+				:tables-dml-diffs="dbStore.tablesDmlDiffs"
+				:last-error="dbStore.dbError"
+				:active-table="dbStore.activeTable"
+			>
+				<template #hint>
+					<div
+						v-if="dbStore.dbError && dbStore.dbError.violatedConstraintType !== 'FOREIGN KEY'"
+						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1"
+					>
+						<div class="flex items-center gap-2 font-bold">
+							<ShieldAlert
+								v-if="dbStore.dbError.violatedConstraintType"
+								:size="14"
+								class="shrink-0"
+							/>
+							<AlertCircle v-else :size="14" class="shrink-0" />
+							<span v-if="dbStore.dbError.violatedConstraintType">
+								Vincolo
+								{{ dbStore.dbError.violatedConstraintType }}
+								violato (SQLSTATE {{ dbStore.dbError.code }})
+							</span>
+							<span v-else>Errore SQL</span>
+						</div>
+						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
+						<p
+							v-if="dbStore.dbError.detail"
+							class="text-[11px] opacity-80"
+						>
+							{{ dbStore.dbError.detail }}
+						</p>
+					</div>
+					<p
+						v-else-if="!dbStore.dbError"
+						class="text-xs text-gray-400 dark:text-gray-500"
+					>
+						Premi
+						<kbd
+							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
+							>⌘ + ↵</kbd
+						>
+						oppure clicca
+						<strong class="text-gray-600 dark:text-gray-300"
+							>Esegui Query</strong
+						>.
+					</p>
+				</template>
+			</RelationVisualizer>
+
 			<!-- Visualizzatore Schema (DDL) -->
 			<SchemaVisualizer
-				v-if="activePanel === 'schema'"
+				v-else-if="activePanel === 'schema'"
 				:schema="dbStore.activeSchema"
 				:previous-schema="dbStore.previousSchema"
 				:public-tables="dbStore.publicTables"
@@ -326,6 +471,12 @@ const toggleHint = (challengeId: string) => {
 							</span>
 							<span v-else>Errore PostgreSQL</span>
 						</div>
+						<p
+							v-if="dbStore.dbError.friendlyExplanation"
+							class="font-sans text-xs text-red-800 dark:text-red-200 leading-relaxed"
+						>
+							{{ dbStore.dbError.friendlyExplanation }}
+						</p>
 						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
 						<p
 							v-if="dbStore.dbError.detail"
@@ -408,6 +559,12 @@ const toggleHint = (challengeId: string) => {
 								Ispeziona nello Schema →
 							</button>
 						</div>
+						<p
+							v-if="dbStore.dbError.friendlyExplanation"
+							class="font-sans text-xs text-red-800 dark:text-red-200 leading-relaxed"
+						>
+							{{ dbStore.dbError.friendlyExplanation }}
+						</p>
 						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
 						<p
 							v-if="dbStore.dbError.detail"
