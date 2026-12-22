@@ -14,7 +14,7 @@ import {
     type TableSchema,
     type TableSnapshot,
 } from '../services/db'
-import { analyzeSql, type QueryMetadata } from '../services/ast'
+import { analyzeSql, type JoinAnalysis, type QueryMetadata } from '../services/ast'
 import {
     ROADMAP_CONCEPTS,
     type ConceptConfig,
@@ -307,6 +307,8 @@ export const useDbStore = defineStore('db', () => {
     const currentError = ref<string | null>(null)
     const dbError = ref<DbErrorInfo | null>(null)
     const queryMeta = ref<QueryMetadata | null>(null)
+    const joinAnalysis = ref<JoinAnalysis | null>(null)
+    const lastExecutedSql = ref<string>('')
     const completedChallengeIds = ref<Set<string>>(loadCompletedChallenges())
 
     const isChallengeCompleted = (challengeId: string): boolean => {
@@ -356,6 +358,8 @@ export const useDbStore = defineStore('db', () => {
         tablesSchemas.value = {}
         foreignKeys.value = []
         tablesDmlDiffs.value = {}
+        joinAnalysis.value = null
+        lastExecutedSql.value = ''
     }
 
     const refreshCatalogAndSource = async (tableName: string) => {
@@ -402,10 +406,13 @@ export const useDbStore = defineStore('db', () => {
             tablesDmlDiffs.value = {}
             affectedRows.value = null
             queryMeta.value = null
+            joinAnalysis.value = null
+            lastExecutedSql.value = sqlString
             return
         }
 
         queryMeta.value = meta
+        lastExecutedSql.value = sqlString
         const targetTable = meta.tables[0] || activeTable.value
 
         // Snapshot preventivo per diff DDL / DML (anche su tabelle collegate da FK)
@@ -464,6 +471,7 @@ export const useDbStore = defineStore('db', () => {
                 dmlDiffs.value = []
                 tablesDmlDiffs.value = {}
                 matchedCtids.value = new Set()
+                joinAnalysis.value = null
                 await refreshCatalogAndSource(activeTable.value)
                 if (targetTable === activeTable.value) {
                     activeSchema.value = null
@@ -481,6 +489,7 @@ export const useDbStore = defineStore('db', () => {
                         tablesData: tablesData.value,
                         tablesSchemas: tablesSchemas.value,
                         foreignKeys: foreignKeys.value,
+                        joinAnalysis: null,
                     })
                 }
                 return
@@ -493,13 +502,19 @@ export const useDbStore = defineStore('db', () => {
             if (meta.statementType === 'select') {
                 dmlDiffs.value = []
                 tablesDmlDiffs.value = {}
-                try {
-                    matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
-                } catch {
+                joinAnalysis.value = meta.joinAnalysis
+                if (meta.joinAnalysis) {
                     matchedCtids.value = new Set()
+                } else {
+                    try {
+                        matchedCtids.value = await fetchMatchingCtids(targetTable, meta.whereSql)
+                    } catch {
+                        matchedCtids.value = new Set()
+                    }
                 }
             } else if (meta.operationCategory === 'dml') {
                 matchedCtids.value = new Set()
+                joinAnalysis.value = null
                 const pkCols = activeSchema.value?.primaryKeyColumns || beforeSchema?.primaryKeyColumns || []
                 dmlDiffs.value = computeRowDiffs(beforeRows, sourceRows.value, pkCols, meta.statementType)
 
@@ -528,6 +543,7 @@ export const useDbStore = defineStore('db', () => {
                 matchedCtids.value = new Set()
                 dmlDiffs.value = []
                 tablesDmlDiffs.value = {}
+                joinAnalysis.value = null
             }
 
             if (!options?.skipValidation) {
@@ -542,6 +558,7 @@ export const useDbStore = defineStore('db', () => {
                     tablesData: tablesData.value,
                     tablesSchemas: tablesSchemas.value,
                     foreignKeys: foreignKeys.value,
+                    joinAnalysis: joinAnalysis.value,
                 })
             }
         } catch (err: any) {
@@ -552,6 +569,7 @@ export const useDbStore = defineStore('db', () => {
             dmlDiffs.value = []
             tablesDmlDiffs.value = {}
             affectedRows.value = null
+            joinAnalysis.value = null
 
             if (!options?.skipValidation) {
                 evaluateChallenges({
@@ -565,6 +583,7 @@ export const useDbStore = defineStore('db', () => {
                     tablesData: tablesData.value,
                     tablesSchemas: tablesSchemas.value,
                     foreignKeys: foreignKeys.value,
+                    joinAnalysis: null,
                 })
             }
         }
@@ -660,6 +679,8 @@ export const useDbStore = defineStore('db', () => {
         currentError,
         dbError,
         queryMeta,
+        joinAnalysis,
+        lastExecutedSql,
         completedChallengeIds,
         isChallengeCompleted,
         bootDatabase,

@@ -13,6 +13,7 @@ import {
 	Table,
 	Layers,
 	GitBranch,
+	GitMerge,
 	CheckCircle2,
 	Maximize2,
 	Minimize2,
@@ -23,15 +24,20 @@ import SqlEditor from "../components/editor/SqlEditor.vue";
 import TableVisualizer from "../components/visualizer/TableVisualizer.vue";
 import SchemaVisualizer from "../components/visualizer/SchemaVisualizer.vue";
 import RelationVisualizer from "../components/visualizer/RelationVisualizer.vue";
+import JoinVisualizer from "../components/visualizer/JoinVisualizer.vue";
 
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
-const activePanel = ref<"data" | "schema" | "relations">("data");
+const activePanel = ref<"data" | "schema" | "relations" | "joins">("data");
 const isVisualizerExpanded = ref(false);
 
 const isRelationsMode = computed(
 	() => dbStore.activeConcept.visualizerMode === "relations",
+);
+
+const isJoinsMode = computed(
+	() => dbStore.activeConcept.visualizerMode === "joins",
 );
 
 const totalChallenges = computed(
@@ -64,7 +70,9 @@ const addedSchemaColumns = computed<string[]>(() => {
 watch(
 	() => dbStore.activeConcept.id,
 	() => {
-		if (isRelationsMode.value) {
+		if (isJoinsMode.value) {
+			activePanel.value = "joins";
+		} else if (isRelationsMode.value) {
 			activePanel.value = "relations";
 		} else if (dbStore.activeConcept.visualizerMode === "schema") {
 			activePanel.value = "schema";
@@ -81,7 +89,7 @@ watch(
 	() => dbStore.queryMeta,
 	(meta) => {
 		if (!meta) return;
-		if (isRelationsMode.value) {
+		if (isRelationsMode.value || isJoinsMode.value) {
 			return;
 		}
 		if (meta.operationCategory === "ddl") {
@@ -323,6 +331,20 @@ const toggleHint = (challengeId: string) => {
 						class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
 					>
 						<button
+							v-if="isJoinsMode"
+							@click="activePanel = 'joins'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activePanel === 'joins'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<GitMerge :size="12" />
+							<span>Flusso JOIN</span>
+						</button>
+
+						<button
 							v-if="isRelationsMode"
 							@click="activePanel = 'relations'"
 							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
@@ -386,9 +408,66 @@ const toggleHint = (challengeId: string) => {
 				</div>
 			</div>
 
+			<!-- Visualizzatore Flusso JOIN (Fase 3.2) -->
+			<JoinVisualizer
+				v-if="activePanel === 'joins'"
+				:tables-data="dbStore.tablesData"
+				:foreign-keys="dbStore.foreignKeys"
+				:join-analysis="dbStore.joinAnalysis"
+				:query-result="dbStore.results"
+				:last-error="dbStore.dbError"
+				:last-sql="dbStore.lastExecutedSql"
+			>
+				<template #hint>
+					<div
+						v-if="dbStore.dbError"
+						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1"
+					>
+						<div class="flex items-center gap-2 font-bold">
+							<ShieldAlert
+								v-if="dbStore.dbError.violatedConstraintType"
+								:size="14"
+								class="shrink-0"
+							/>
+							<AlertCircle v-else :size="14" class="shrink-0" />
+							<span v-if="dbStore.dbError.violatedConstraintType">
+								Vincolo
+								{{ dbStore.dbError.violatedConstraintType }}
+								violato (SQLSTATE {{ dbStore.dbError.code }})
+							</span>
+							<span v-else>Errore SQL</span>
+						</div>
+						<p
+							v-if="dbStore.dbError.friendlyExplanation"
+							class="font-sans text-xs text-red-800 dark:text-red-200 leading-relaxed"
+						>
+							{{ dbStore.dbError.friendlyExplanation }}
+						</p>
+						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
+						<p
+							v-if="dbStore.dbError.detail"
+							class="text-[11px] opacity-80"
+						>
+							{{ dbStore.dbError.detail }}
+						</p>
+					</div>
+					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
+						Premi
+						<kbd
+							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
+							>⌘ + ↵</kbd
+						>
+						oppure clicca
+						<strong class="text-gray-600 dark:text-gray-300"
+							>Esegui Query</strong
+						>.
+					</p>
+				</template>
+			</JoinVisualizer>
+
 			<!-- Visualizzatore Relazioni Multi-Tabella (Fase 3.1) -->
 			<RelationVisualizer
-				v-if="activePanel === 'relations'"
+				v-else-if="activePanel === 'relations'"
 				:tables-data="dbStore.tablesData"
 				:tables-schemas="dbStore.tablesSchemas"
 				:foreign-keys="dbStore.foreignKeys"
