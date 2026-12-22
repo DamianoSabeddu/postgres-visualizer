@@ -10,11 +10,18 @@ import {
     fetchAllTableSchemas,
     fetchAllTableSnapshots,
     fetchForeignKeys,
+    fetchGroupByPipelineSnapshot,
     type ForeignKeyRelation,
+    type GroupByPipelineSnapshot,
     type TableSchema,
     type TableSnapshot,
 } from '../services/db'
-import { analyzeSql, type JoinAnalysis, type QueryMetadata } from '../services/ast'
+import {
+    analyzeSql,
+    type GroupByAnalysis,
+    type JoinAnalysis,
+    type QueryMetadata,
+} from '../services/ast'
 import {
     ROADMAP_CONCEPTS,
     type ConceptConfig,
@@ -106,6 +113,20 @@ const buildFriendlyErrorExplanation = (
     message: string,
     detail: string | null
 ): string | null => {
+    if (code === '42803') {
+        if (/aggregate functions are not allowed in where/i.test(message)) {
+            return 'Errore di ordine di esecuzione (SQLSTATE 42803): non puoi usare una funzione di aggregazione (come COUNT, SUM o AVG) dentro WHERE, perché WHERE viene eseguita allo Step 3 sulle singole righe, prima che GROUP BY crei i bucket. Sposta questa condizione nella clausola HAVING (Step 6).'
+        }
+        if (/must appear in the group by clause/i.test(message)) {
+            const colMatch = message.match(/column\s+"([^"]+)"/i)
+            const colLabel = colMatch?.[1]
+            return colLabel
+                ? `Errore di raggruppamento (SQLSTATE 42803): la colonna "${colLabel}" compare nella SELECT ma manca nel GROUP BY e non è dentro una funzione di aggregazione. Ogni colonna non aggregata deve definire i bucket nel GROUP BY, altrimenti PostgreSQL non sa quale valore mostrare per il gruppo.`
+                : 'Errore di raggruppamento (SQLSTATE 42803): una colonna presente nella SELECT non è elencata nel GROUP BY né avvolta in una funzione di aggregazione (come COUNT, SUM o AVG). Ogni colonna non aggregata deve definire i bucket del GROUP BY.'
+        }
+        return 'Errore di raggruppamento (SQLSTATE 42803): verifica che tutte le colonne non aggregate della SELECT compaiano nel GROUP BY e che i filtri sulle aggregazioni siano scritti in HAVING (Step 6) e non in WHERE (Step 3).'
+    }
+
     if (code !== '23503' && code !== '23001') return null
 
     const combined = `${message} ${detail || ''}`
@@ -308,6 +329,8 @@ export const useDbStore = defineStore('db', () => {
     const dbError = ref<DbErrorInfo | null>(null)
     const queryMeta = ref<QueryMetadata | null>(null)
     const joinAnalysis = ref<JoinAnalysis | null>(null)
+    const groupByAnalysis = ref<GroupByAnalysis | null>(null)
+    const groupByPipelineSnapshot = ref<GroupByPipelineSnapshot | null>(null)
     const lastExecutedSql = ref<string>('')
     const completedChallengeIds = ref<Set<string>>(loadCompletedChallenges())
 
@@ -359,7 +382,51 @@ export const useDbStore = defineStore('db', () => {
         foreignKeys.value = []
         tablesDmlDiffs.value = {}
         joinAnalysis.value = null
+        groupByAnalysis.value = null
+        groupByPipelineSnapshot.value = null
         lastExecutedSql.value = ''
+    }
+
+    const buildFallbackGroupBySnapshot = (
+        rows: Record<string, any>[],
+        matched: Set<string>,
+        analysis: GroupByAnalysis
+    ): GroupByPipelineSnapshot => {
+        const preWhereRows: Record<string, any>[] = []
+        const postWhereRows: Record<string, any>[] = []
+        const excludedWhereRows: Record<string, any>[] = []
+        const postWhereGroupKeys: Record<string, any>[] = []
+
+        for (const row of rows) {
+            const ctid = typeof row._ctid === 'string' ? row._ctid : ''
+            const cleanRow: Record<string, any> = {}
+            for (const [k, v] of Object.entries(row)) {
+                if (k === '_ctid') continue
+                cleanRow[k] = v
+            }
+            preWhereRows.push(cleanRow)
+
+            const passed = !analysis.hasWhere || matched.has(ctid)
+            if (passed) {
+                postWhereRows.push(cleanRow)
+                const keyMap: Record<string, any> = {}
+                for (const col of analysis.groupByColumns) {
+                    const bare = col.includes('.') ? col.split('.').pop()! : col
+                    keyMap[col] = col in cleanRow ? cleanRow[col] : cleanRow[bare]
+                }
+                postWhereGroupKeys.push(keyMap)
+            } else {
+                excludedWhereRows.push(cleanRow)
+            }
+        }
+
+        return {
+            preWhereRows,
+            postWhereRows,
+            excludedWhereRows,
+            postWhereGroupKeys,
+            admittedHavingKeys: null,
+        }
     }
 
     const refreshCatalogAndSource = async (tableName: string) => {
@@ -407,6 +474,8 @@ export const useDbStore = defineStore('db', () => {
             affectedRows.value = null
             queryMeta.value = null
             joinAnalysis.value = null
+            groupByAnalysis.value = null
+            groupByPipelineSnapshot.value = null
             lastExecutedSql.value = sqlString
             return
         }
@@ -472,6 +541,8 @@ export const useDbStore = defineStore('db', () => {
                 tablesDmlDiffs.value = {}
                 matchedCtids.value = new Set()
                 joinAnalysis.value = null
+                groupByAnalysis.value = null
+                groupByPipelineSnapshot.value = null
                 await refreshCatalogAndSource(activeTable.value)
                 if (targetTable === activeTable.value) {
                     activeSchema.value = null
@@ -490,6 +561,7 @@ export const useDbStore = defineStore('db', () => {
                         tablesSchemas: tablesSchemas.value,
                         foreignKeys: foreignKeys.value,
                         joinAnalysis: null,
+                        groupByAnalysis: null,
                     })
                 }
                 return
@@ -503,6 +575,7 @@ export const useDbStore = defineStore('db', () => {
                 dmlDiffs.value = []
                 tablesDmlDiffs.value = {}
                 joinAnalysis.value = meta.joinAnalysis
+                groupByAnalysis.value = meta.groupByAnalysis
                 if (meta.joinAnalysis) {
                     matchedCtids.value = new Set()
                 } else {
@@ -512,9 +585,43 @@ export const useDbStore = defineStore('db', () => {
                         matchedCtids.value = new Set()
                     }
                 }
+
+                if (meta.groupByAnalysis) {
+                    if (meta.groupByAnalysis.pipelineSql) {
+                        try {
+                            groupByPipelineSnapshot.value = await fetchGroupByPipelineSnapshot({
+                                fromJoinSql: meta.groupByAnalysis.pipelineSql.fromJoinSql,
+                                whereSql: meta.groupByAnalysis.pipelineSql.whereSql,
+                                havingSql: meta.groupByAnalysis.pipelineSql.havingSql,
+                                groupByColumns: meta.groupByAnalysis.groupByColumns,
+                                groupByExprSqls: meta.groupByAnalysis.pipelineSql.groupByExprSqls,
+                            })
+                        } catch {
+                            groupByPipelineSnapshot.value = meta.joinAnalysis
+                                ? null
+                                : buildFallbackGroupBySnapshot(
+                                      sourceRows.value,
+                                      matchedCtids.value,
+                                      meta.groupByAnalysis
+                                  )
+                        }
+                    } else {
+                        groupByPipelineSnapshot.value = meta.joinAnalysis
+                            ? null
+                            : buildFallbackGroupBySnapshot(
+                                  sourceRows.value,
+                                  matchedCtids.value,
+                                  meta.groupByAnalysis
+                              )
+                    }
+                } else {
+                    groupByPipelineSnapshot.value = null
+                }
             } else if (meta.operationCategory === 'dml') {
                 matchedCtids.value = new Set()
                 joinAnalysis.value = null
+                groupByAnalysis.value = null
+                groupByPipelineSnapshot.value = null
                 const pkCols = activeSchema.value?.primaryKeyColumns || beforeSchema?.primaryKeyColumns || []
                 dmlDiffs.value = computeRowDiffs(beforeRows, sourceRows.value, pkCols, meta.statementType)
 
@@ -544,6 +651,8 @@ export const useDbStore = defineStore('db', () => {
                 dmlDiffs.value = []
                 tablesDmlDiffs.value = {}
                 joinAnalysis.value = null
+                groupByAnalysis.value = null
+                groupByPipelineSnapshot.value = null
             }
 
             if (!options?.skipValidation) {
@@ -559,6 +668,7 @@ export const useDbStore = defineStore('db', () => {
                     tablesSchemas: tablesSchemas.value,
                     foreignKeys: foreignKeys.value,
                     joinAnalysis: joinAnalysis.value,
+                    groupByAnalysis: groupByAnalysis.value,
                 })
             }
         } catch (err: any) {
@@ -570,6 +680,10 @@ export const useDbStore = defineStore('db', () => {
             tablesDmlDiffs.value = {}
             affectedRows.value = null
             joinAnalysis.value = null
+            groupByPipelineSnapshot.value = null
+            // Su SQLSTATE 42803 preserva groupByAnalysis dall'AST per illuminare la fase bloccata
+            groupByAnalysis.value =
+                errInfo.code === '42803' && meta.groupByAnalysis ? meta.groupByAnalysis : null
 
             if (!options?.skipValidation) {
                 evaluateChallenges({
@@ -584,6 +698,7 @@ export const useDbStore = defineStore('db', () => {
                     tablesSchemas: tablesSchemas.value,
                     foreignKeys: foreignKeys.value,
                     joinAnalysis: null,
+                    groupByAnalysis: groupByAnalysis.value,
                 })
             }
         }
@@ -680,6 +795,8 @@ export const useDbStore = defineStore('db', () => {
         dbError,
         queryMeta,
         joinAnalysis,
+        groupByAnalysis,
+        groupByPipelineSnapshot,
         lastExecutedSql,
         completedChallengeIds,
         isChallengeCompleted,
