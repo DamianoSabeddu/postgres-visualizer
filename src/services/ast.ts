@@ -24,6 +24,39 @@ export interface JoinAnalysis {
     joins: JoinClauseInfo[]
 }
 
+export type AggregateFnName = 'COUNT' | 'SUM' | 'AVG' | 'MIN' | 'MAX'
+
+export interface GroupByAggregateInfo {
+    fn: AggregateFnName
+    arg: string
+    alias?: string
+    distinct?: boolean
+}
+
+export interface GroupByPipelineSql {
+    fromJoinSql: string
+    whereSql: string | null
+    havingSql: string | null
+    groupByExprSqls: string[]
+}
+
+export interface GroupByAnalysis {
+    fromTable: string | null
+    hasJoin: boolean
+    joinSummary?: string
+    hasWhere: boolean
+    whereSummary?: string
+    groupByColumns: string[]
+    aggregates: GroupByAggregateInfo[]
+    hasHaving: boolean
+    havingSummary?: string
+    hasDistinct: boolean
+    hasOrderBy: boolean
+    hasLimit: boolean
+    hasAggregateInWhere?: boolean
+    pipelineSql?: GroupByPipelineSql
+}
+
 export interface QueryMetadata {
     statementType: string
     operationCategory: OperationCategory
@@ -35,6 +68,7 @@ export interface QueryMetadata {
     hasOnConflict: boolean
     isMultiStatement: boolean
     joinAnalysis: JoinAnalysis | null
+    groupByAnalysis: GroupByAnalysis | null
 }
 
 export interface AstAnalysisResult {
@@ -192,6 +226,249 @@ const extractJoinAnalysis = (fromList: any[]): JoinAnalysis | null => {
     }
 }
 
+const AGGREGATE_FUNCTIONS = new Set<AggregateFnName>(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX'])
+
+const formatCleanSqlExpr = (expr: any): string => {
+    if (!expr) return ''
+    if (expr.type === 'ref') {
+        const tbl = extractName(expr.table)
+        const name = typeof expr.name === 'string' ? expr.name : ''
+        return tbl ? `${tbl}.${name}` : name
+    }
+    try {
+        let sql = toSql.expr(expr).trim()
+        // Rimuove doppi apici ridondanti attorno a identificatori semplici
+        sql = sql.replace(/"([a-z_][a-z0-9_]*)"/g, '$1')
+        // Rimuove una coppia di parentesi esterne ridondanti se bilanciate
+        while (sql.startsWith('(') && sql.endsWith(')')) {
+            let depth = 0
+            let wrapsAll = true
+            for (let i = 0; i < sql.length; i++) {
+                const ch = sql[i]
+                if (ch === '(') depth++
+                else if (ch === ')') depth--
+                if (depth === 0 && i < sql.length - 1) {
+                    wrapsAll = false
+                    break
+                }
+            }
+            if (wrapsAll) {
+                sql = sql.slice(1, -1).trim()
+            } else {
+                break
+            }
+        }
+        return sql
+    } catch {
+        return ''
+    }
+}
+
+const collectAggregatesFromExpr = (
+    expr: any,
+    out: GroupByAggregateInfo[],
+    directAlias?: string
+): void => {
+    if (!expr || typeof expr !== 'object') return
+    if (
+        expr.type === 'select' ||
+        expr.type === 'union' ||
+        expr.type === 'union all' ||
+        expr.type === 'with'
+    ) {
+        return
+    }
+
+    if (expr.type === 'call') {
+        const rawFn = extractName(expr.function)?.toUpperCase()
+        if (rawFn && AGGREGATE_FUNCTIONS.has(rawFn as AggregateFnName) && !expr.over) {
+            const fn = rawFn as AggregateFnName
+            const args: any[] = Array.isArray(expr.args) ? expr.args : []
+            let arg = '*'
+            if (
+                args.length === 0 ||
+                (args.length === 1 && args[0]?.type === 'ref' && args[0]?.name === '*')
+            ) {
+                arg = '*'
+            } else {
+                arg = args.map((a) => formatCleanSqlExpr(a)).filter(Boolean).join(', ') || '*'
+            }
+            const distinct = expr.distinct === 'distinct'
+            out.push({
+                fn,
+                arg,
+                ...(directAlias ? { alias: directAlias } : {}),
+                ...(distinct ? { distinct: true } : {}),
+            })
+            return
+        }
+        if (Array.isArray(expr.args)) {
+            for (const a of expr.args) {
+                collectAggregatesFromExpr(a, out)
+            }
+        }
+        if (expr.filter) collectAggregatesFromExpr(expr.filter, out)
+        return
+    }
+
+    if (expr.type === 'binary') {
+        collectAggregatesFromExpr(expr.left, out)
+        collectAggregatesFromExpr(expr.right, out)
+        return
+    }
+    if (expr.type === 'unary' || expr.type === 'cast' || expr.type === 'member') {
+        collectAggregatesFromExpr(expr.operand, out)
+        return
+    }
+    if (expr.type === 'ternary') {
+        collectAggregatesFromExpr(expr.value, out)
+        collectAggregatesFromExpr(expr.lo, out)
+        collectAggregatesFromExpr(expr.hi, out)
+        return
+    }
+    if (expr.type === 'case') {
+        collectAggregatesFromExpr(expr.value, out)
+        if (Array.isArray(expr.whens)) {
+            for (const w of expr.whens) {
+                collectAggregatesFromExpr(w.when, out)
+                collectAggregatesFromExpr(w.value, out)
+            }
+        }
+        collectAggregatesFromExpr(expr.else, out)
+        return
+    }
+    if (expr.type === 'list' || expr.type === 'array') {
+        if (Array.isArray(expr.expressions)) {
+            for (const e of expr.expressions) {
+                collectAggregatesFromExpr(e, out)
+            }
+        }
+    }
+}
+
+const buildFromJoinSql = (fromList: any[] | null | undefined): string => {
+    if (!Array.isArray(fromList) || fromList.length === 0) return ''
+    try {
+        const syntheticSelect = {
+            type: 'select',
+            columns: [{ expr: { type: 'ref', name: '*' } }],
+            from: fromList,
+        }
+        const rendered = toSql.statement(syntheticSelect as any).replace(/;\s*$/, '').trim()
+        const fromIndex = rendered.toUpperCase().indexOf('FROM ')
+        return fromIndex >= 0 ? rendered.slice(fromIndex).trim() : ''
+    } catch {
+        return ''
+    }
+}
+
+const extractGroupByAnalysis = (
+    stmt: any,
+    tables: string[],
+    whereSql: string | null,
+    joinAnalysis: JoinAnalysis | null
+): GroupByAnalysis | null => {
+    const groupByExprs: any[] = Array.isArray(stmt.groupBy) ? stmt.groupBy : []
+    const groupByColumns = groupByExprs
+        .map((expr) => formatCleanSqlExpr(expr))
+        .filter((col): col is string => Boolean(col))
+    const groupByExprSqls = groupByExprs
+        .map((expr) => {
+            try {
+                return toSql.expr(expr)
+            } catch {
+                return ''
+            }
+        })
+        .filter((sql): sql is string => Boolean(sql))
+
+    const aggregates: GroupByAggregateInfo[] = []
+    if (Array.isArray(stmt.columns)) {
+        for (const col of stmt.columns) {
+            const alias = typeof col.alias?.name === 'string' ? col.alias.name : undefined
+            collectAggregatesFromExpr(col.expr, aggregates, alias)
+        }
+    }
+
+    const havingAggs: GroupByAggregateInfo[] = []
+    if (stmt.having) {
+        collectAggregatesFromExpr(stmt.having, havingAggs)
+        for (const hAgg of havingAggs) {
+            const dup = aggregates.some(
+                (a) =>
+                    a.fn === hAgg.fn &&
+                    Boolean(a.distinct) === Boolean(hAgg.distinct) &&
+                    a.arg.toLowerCase() === hAgg.arg.toLowerCase()
+            )
+            if (!dup) {
+                aggregates.push(hAgg)
+            }
+        }
+    }
+
+    const whereAggs: GroupByAggregateInfo[] = []
+    if (stmt.where) {
+        collectAggregatesFromExpr(stmt.where, whereAggs)
+    }
+    const hasAggregateInWhere = whereAggs.length > 0
+
+    const hasHaving = Boolean(stmt.having)
+    const isGroupOrAggregateQuery =
+        groupByColumns.length > 0 || hasHaving || aggregates.length > 0 || hasAggregateInWhere
+
+    if (!isGroupOrAggregateQuery) return null
+
+    let havingSql: string | null = null
+    if (stmt.having) {
+        try {
+            havingSql = toSql.expr(stmt.having)
+        } catch {
+            havingSql = null
+        }
+    }
+
+    const fromTable = tables[0] ?? null
+    const hasJoin = Boolean(joinAnalysis && joinAnalysis.joins.length > 0)
+    const joinSummary = joinAnalysis
+        ? [joinAnalysis.baseTable.name, ...joinAnalysis.joins.map((j) => j.table)].join(' ⋈ ')
+        : undefined
+    const hasWhere = Boolean(stmt.where)
+    const whereSummary = stmt.where ? formatCleanSqlExpr(stmt.where) || whereSql || undefined : undefined
+    const havingSummary = stmt.having ? formatCleanSqlExpr(stmt.having) || havingSql || undefined : undefined
+    const hasDistinct = Boolean(stmt.distinct && stmt.distinct !== 'all')
+    const hasOrderBy = Array.isArray(stmt.orderBy) && stmt.orderBy.length > 0
+    const hasLimit = Boolean(
+        stmt.limit && (stmt.limit.limit !== undefined && stmt.limit.limit !== null || (stmt.limit.offset !== undefined && stmt.limit.offset !== null))
+    )
+
+    const fromJoinSql = buildFromJoinSql(stmt.from)
+    const pipelineSql: GroupByPipelineSql | undefined = fromJoinSql
+        ? {
+              fromJoinSql,
+              whereSql,
+              havingSql,
+              groupByExprSqls,
+          }
+        : undefined
+
+    return {
+        fromTable,
+        hasJoin,
+        ...(joinSummary ? { joinSummary } : {}),
+        hasWhere,
+        ...(whereSummary ? { whereSummary } : {}),
+        groupByColumns,
+        aggregates,
+        hasHaving,
+        ...(havingSummary ? { havingSummary } : {}),
+        hasDistinct,
+        hasOrderBy,
+        hasLimit,
+        ...(hasAggregateInWhere ? { hasAggregateInWhere: true } : {}),
+        ...(pipelineSql ? { pipelineSql } : {}),
+    }
+}
+
 const classifyStatement = (type: string): OperationCategory => {
     if (type === 'select' || type === 'union' || type === 'with') return 'query'
     if (
@@ -232,6 +509,7 @@ export const analyzeSql = (sqlString: string): AstAnalysisResult => {
         let hasReturning = false
         let hasOnConflict = false
         let joinAnalysis: JoinAnalysis | null = null
+        let groupByAnalysis: GroupByAnalysis | null = null
 
         if (statementType === 'select') {
             if (Array.isArray(firstStatement.from)) {
@@ -257,6 +535,8 @@ export const analyzeSql = (sqlString: string): AstAnalysisResult => {
             if (firstStatement.where) {
                 whereSql = toSql.expr(firstStatement.where)
             }
+
+            groupByAnalysis = extractGroupByAnalysis(firstStatement, tables, whereSql, joinAnalysis)
         } else if (statementType === 'create table') {
             const tableName = extractName(firstStatement.name)
             if (tableName) tables.push(tableName)
@@ -310,6 +590,7 @@ export const analyzeSql = (sqlString: string): AstAnalysisResult => {
                 hasOnConflict,
                 isMultiStatement: ast.length > 1,
                 joinAnalysis,
+                groupByAnalysis,
             },
             error: null,
         }

@@ -14,6 +14,7 @@ import {
 	Layers,
 	GitBranch,
 	GitMerge,
+	BarChart3,
 	CheckCircle2,
 	Maximize2,
 	Minimize2,
@@ -25,11 +26,14 @@ import TableVisualizer from "../components/visualizer/TableVisualizer.vue";
 import SchemaVisualizer from "../components/visualizer/SchemaVisualizer.vue";
 import RelationVisualizer from "../components/visualizer/RelationVisualizer.vue";
 import JoinVisualizer from "../components/visualizer/JoinVisualizer.vue";
+import GroupByVisualizer from "../components/visualizer/GroupByVisualizer.vue";
 
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
-const activePanel = ref<"data" | "schema" | "relations" | "joins">("data");
+const activePanel = ref<"data" | "schema" | "relations" | "joins" | "groupby">(
+	"data",
+);
 const isVisualizerExpanded = ref(false);
 
 const isRelationsMode = computed(
@@ -38,6 +42,10 @@ const isRelationsMode = computed(
 
 const isJoinsMode = computed(
 	() => dbStore.activeConcept.visualizerMode === "joins",
+);
+
+const isGroupByMode = computed(
+	() => dbStore.activeConcept.visualizerMode === "groupby",
 );
 
 const totalChallenges = computed(
@@ -70,7 +78,9 @@ const addedSchemaColumns = computed<string[]>(() => {
 watch(
 	() => dbStore.activeConcept.id,
 	() => {
-		if (isJoinsMode.value) {
+		if (isGroupByMode.value) {
+			activePanel.value = "groupby";
+		} else if (isJoinsMode.value) {
 			activePanel.value = "joins";
 		} else if (isRelationsMode.value) {
 			activePanel.value = "relations";
@@ -89,7 +99,7 @@ watch(
 	() => dbStore.queryMeta,
 	(meta) => {
 		if (!meta) return;
-		if (isRelationsMode.value || isJoinsMode.value) {
+		if (isRelationsMode.value || isJoinsMode.value || isGroupByMode.value) {
 			return;
 		}
 		if (meta.operationCategory === "ddl") {
@@ -331,6 +341,24 @@ const toggleHint = (challengeId: string) => {
 						class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
 					>
 						<button
+							v-if="isGroupByMode"
+							@click="activePanel = 'groupby'"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								activePanel === 'groupby'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							<BarChart3 :size="12" />
+							<span>Pipeline & Bucket</span>
+							<span
+								v-if="dbStore.dbError?.code === '42803'"
+								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
+							/>
+						</button>
+
+						<button
 							v-if="isJoinsMode"
 							@click="activePanel = 'joins'"
 							class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
@@ -408,9 +436,70 @@ const toggleHint = (challengeId: string) => {
 				</div>
 			</div>
 
+			<!-- Visualizzatore Pipeline & Bucket (Fase 4.1) -->
+			<GroupByVisualizer
+				v-if="activePanel === 'groupby'"
+				:source-rows="dbStore.sourceRows"
+				:tables-data="dbStore.tablesData"
+				:group-by-analysis="dbStore.groupByAnalysis"
+				:group-by-pipeline-snapshot="dbStore.groupByPipelineSnapshot"
+				:query-result="dbStore.results"
+				:last-error="dbStore.dbError"
+				:last-sql="dbStore.lastExecutedSql"
+			>
+				<template #hint>
+					<div
+						v-if="dbStore.dbError"
+						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1"
+					>
+						<div class="flex items-center gap-2 font-bold">
+							<ShieldAlert
+								v-if="dbStore.dbError.violatedConstraintType"
+								:size="14"
+								class="shrink-0"
+							/>
+							<AlertCircle v-else :size="14" class="shrink-0" />
+							<span v-if="dbStore.dbError.violatedConstraintType">
+								Vincolo
+								{{ dbStore.dbError.violatedConstraintType }}
+								violato (SQLSTATE {{ dbStore.dbError.code }})
+							</span>
+							<span v-else-if="dbStore.dbError.code">
+								Errore SQL (SQLSTATE {{ dbStore.dbError.code }})
+							</span>
+							<span v-else>Errore SQL</span>
+						</div>
+						<p
+							v-if="dbStore.dbError.friendlyExplanation"
+							class="font-sans text-xs text-red-800 dark:text-red-200 leading-relaxed"
+						>
+							{{ dbStore.dbError.friendlyExplanation }}
+						</p>
+						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
+						<p
+							v-if="dbStore.dbError.detail"
+							class="text-[11px] opacity-80"
+						>
+							{{ dbStore.dbError.detail }}
+						</p>
+					</div>
+					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
+						Premi
+						<kbd
+							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
+							>⌘ + ↵</kbd
+						>
+						oppure clicca
+						<strong class="text-gray-600 dark:text-gray-300"
+							>Esegui Query</strong
+						>.
+					</p>
+				</template>
+			</GroupByVisualizer>
+
 			<!-- Visualizzatore Flusso JOIN (Fase 3.2) -->
 			<JoinVisualizer
-				v-if="activePanel === 'joins'"
+				v-else-if="activePanel === 'joins'"
 				:tables-data="dbStore.tablesData"
 				:foreign-keys="dbStore.foreignKeys"
 				:join-analysis="dbStore.joinAnalysis"

@@ -14,6 +14,9 @@ import {
 	Trash2,
 	Terminal,
 	Sparkles,
+	CheckCircle2,
+	XCircle,
+	AlertTriangle,
 } from "lucide-vue-next";
 import type {
 	WhiteboardFrame,
@@ -2799,6 +2802,486 @@ const getEdgePillClass = (state?: RelationGraphEdgeState) => {
 													NULL
 												</span>
 												<span v-else>{{ row[col] }}</span>
+											</td>
+										</tr>
+									</tbody>
+								</table>
+							</div>
+						</div>
+
+						<!-- Nota informativa opzionale -->
+						<p
+							v-if="currentFrame.scene.note"
+							class="text-xs font-mono text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg px-3 py-2"
+						>
+							{{ currentFrame.scene.note }}
+						</p>
+					</div>
+
+					<!-- SCENA 7: PIPELINE ESECUZIONE SQL & BUCKET GROUP BY / HAVING -->
+					<div
+						v-else-if="
+							currentFrame.scene.kind === 'execution-pipeline'
+						"
+						class="space-y-3"
+					>
+						<!-- Barra compatta 1..9 fasi esecuzione -->
+						<div
+							v-if="
+								currentFrame.scene.pipelineSteps &&
+								currentFrame.scene.pipelineSteps.length > 0
+							"
+							class="overflow-x-auto pb-1"
+						>
+							<div class="flex items-center gap-1.5 min-w-max">
+								<template
+									v-for="(st, sIdx) in currentFrame.scene.pipelineSteps"
+									:key="`${st.step}-${st.clause}`"
+								>
+									<div
+										class="px-2 py-1 rounded-lg border flex items-center gap-1.5 font-mono text-[10px]"
+										:class="
+											st.status === 'blocked'
+												? 'bg-red-50 dark:bg-red-950/60 border-red-400 dark:border-red-700 text-red-700 dark:text-red-300 font-bold'
+												: st.status === 'highlight'
+													? 'bg-emerald-600 border-emerald-600 text-white font-bold shadow-xs'
+													: st.status === 'active'
+														? 'bg-white dark:bg-gray-900 border-emerald-200 dark:border-emerald-800/70 text-gray-800 dark:text-gray-200 font-semibold'
+														: 'bg-gray-100/70 dark:bg-gray-900/50 border-gray-200 dark:border-gray-800 text-gray-400 dark:text-gray-600 opacity-50'
+										"
+									>
+										<span
+											class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold"
+											:class="
+												st.status === 'blocked'
+													? 'bg-red-600 text-white'
+													: st.status === 'highlight'
+														? 'bg-white text-emerald-700'
+														: st.status === 'active'
+															? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+															: 'bg-gray-200 dark:bg-gray-800 text-gray-500'
+											"
+										>
+											{{ st.step }}
+										</span>
+										<span>{{ st.clause }}</span>
+										<span
+											v-if="st.badge"
+											class="px-1.5 py-0.2 rounded text-[9px]"
+											:class="
+												st.status === 'highlight'
+													? 'bg-emerald-700/80 text-emerald-100'
+													: st.status === 'blocked'
+														? 'bg-red-600 text-white'
+														: 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+											"
+										>
+											{{ st.badge }}
+										</span>
+									</div>
+									<ArrowRight
+										v-if="
+											sIdx <
+											currentFrame.scene.pipelineSteps
+												.length -
+												1
+										"
+										:size="11"
+										class="text-gray-400 dark:text-gray-600 shrink-0"
+									/>
+								</template>
+							</div>
+						</div>
+
+						<!-- Griglia comparativa Ordine di Scrittura vs Ordine Reale di Esecuzione -->
+						<div
+							v-if="
+								currentFrame.scene.orderComparison &&
+								currentFrame.scene.orderComparison.length > 0
+							"
+							class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
+						>
+							<div
+								class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+							>
+								<span>Come la scrivi (Ordine SQL)</span>
+								<span>Quando PostgreSQL la esegue (Step reale)</span>
+							</div>
+							<div
+								class="divide-y divide-gray-100 dark:divide-gray-800/80"
+							>
+								<div
+									v-for="row in currentFrame.scene.orderComparison"
+									:key="`${row.writtenOrder}-${row.clause}`"
+									class="px-3 py-2 grid grid-cols-1 sm:grid-cols-2 gap-2 items-center transition-colors"
+									:class="
+										row.highlight
+											? 'bg-amber-50/60 dark:bg-amber-950/25'
+											: ''
+									"
+								>
+									<div class="flex items-center gap-2 min-w-0">
+										<span
+											class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 font-mono text-[10px] font-bold text-gray-500 dark:text-gray-400 shrink-0"
+										>
+											#{{ row.writtenOrder }}
+										</span>
+										<span
+											class="font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate"
+										>
+											{{ row.snippet }}
+										</span>
+									</div>
+									<div
+										class="flex items-center justify-between gap-2 min-w-0"
+									>
+										<span
+											class="text-[11px] text-gray-600 dark:text-gray-300 leading-snug"
+										>
+											{{ row.role }}
+										</span>
+										<span
+											class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0"
+											:class="
+												row.highlight
+													? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
+													: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+											"
+										>
+											Step {{ row.execStep }}
+										</span>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<!-- Blocco Errore SQLSTATE 42803 -->
+						<div
+							v-if="currentFrame.scene.errorBlock"
+							class="rounded-xl border-2 border-red-300 dark:border-red-800 bg-red-50/90 dark:bg-red-950/45 p-3.5 space-y-2"
+						>
+							<div
+								class="flex items-center justify-between gap-2 flex-wrap"
+							>
+								<div class="flex items-center gap-2">
+									<AlertTriangle
+										:size="15"
+										class="text-red-600 dark:text-red-400 shrink-0"
+									/>
+									<span
+										class="font-mono text-[11px] font-bold text-red-800 dark:text-red-200"
+									>
+										{{
+											currentFrame.scene.errorBlock
+												.stageLabel
+										}}
+									</span>
+								</div>
+								<span
+									class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-red-600 text-white"
+								>
+									SQLSTATE
+									{{ currentFrame.scene.errorBlock.sqlState }}
+								</span>
+							</div>
+							<p
+								class="font-mono text-[11px] px-2.5 py-1.5 rounded bg-white/80 dark:bg-gray-950/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300"
+							>
+								{{ currentFrame.scene.errorBlock.title }}
+							</p>
+							<p
+								class="text-xs text-red-900 dark:text-red-100 leading-relaxed"
+							>
+								{{ currentFrame.scene.errorBlock.detail }}
+							</p>
+						</div>
+
+						<!-- Tabella righe ingresso / filtro WHERE o NULL -->
+						<div
+							v-if="currentFrame.scene.inputStage"
+							class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
+						>
+							<div
+								class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60 flex items-center justify-between gap-2 flex-wrap"
+							>
+								<span
+									class="text-[11px] font-bold text-gray-800 dark:text-gray-200"
+								>
+									{{ currentFrame.scene.inputStage.title }}
+								</span>
+								<span
+									v-if="
+										currentFrame.scene.inputStage
+											.filterBadge
+									"
+									class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
+								>
+									{{
+										currentFrame.scene.inputStage
+											.filterBadge
+									}}
+								</span>
+							</div>
+							<div class="overflow-x-auto">
+								<table
+									class="w-full text-left border-collapse font-mono text-[11px]"
+								>
+									<thead>
+										<tr
+											class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-950/40"
+										>
+											<th
+												class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+											>
+												Stato
+											</th>
+											<th
+												v-for="col in currentFrame.scene.inputStage.columns"
+												:key="col"
+												class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+											>
+												{{ col }}
+											</th>
+										</tr>
+									</thead>
+									<tbody
+										class="divide-y divide-gray-100 dark:divide-gray-800/70"
+									>
+										<tr
+											v-for="r in currentFrame.scene.inputStage.rows"
+											:key="r.id"
+											:class="
+												r.status === 'excluded'
+													? 'bg-red-50/60 dark:bg-red-950/30 text-red-600/80 dark:text-red-400/80 line-through opacity-70'
+													: r.status === 'kept'
+														? 'bg-emerald-50/40 dark:bg-emerald-950/20 text-gray-800 dark:text-gray-100'
+														: 'text-gray-700 dark:text-gray-300'
+											"
+										>
+											<td class="px-2.5 py-1 whitespace-nowrap">
+												<span
+													v-if="r.status === 'excluded'"
+													class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
+												>
+													<XCircle :size="10" />
+													{{ r.badge || "Scartata" }}
+												</span>
+												<span
+													v-else
+													class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
+												>
+													<CheckCircle2 :size="10" />
+													{{ r.badge || "Passa" }}
+												</span>
+											</td>
+											<td
+												v-for="col in currentFrame.scene.inputStage.columns"
+												:key="col"
+												class="px-2.5 py-1 whitespace-nowrap"
+											>
+												<span
+													v-if="r.cells[col] === 'NULL'"
+													class="px-1.5 py-0.2 rounded text-[10px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+												>
+													NULL
+												</span>
+												<span v-else>{{ r.cells[col] }}</span>
+											</td>
+										</tr>
+									</tbody>
+								</table>
+							</div>
+						</div>
+
+						<!-- Griglia Bucket GROUP BY + Aggregazioni + HAVING -->
+						<div
+							v-if="currentFrame.scene.bucketsStage"
+							class="space-y-2"
+						>
+							<div
+								class="flex items-center justify-between gap-2 flex-wrap"
+							>
+								<span
+									class="text-[11px] font-bold text-gray-700 dark:text-gray-200"
+								>
+									{{ currentFrame.scene.bucketsStage.title }}
+								</span>
+								<span
+									v-if="
+										currentFrame.scene.bucketsStage
+											.havingBadge
+									"
+									class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60"
+								>
+									{{
+										currentFrame.scene.bucketsStage
+											.havingBadge
+									}}
+								</span>
+							</div>
+
+							<div
+								class="grid gap-2.5"
+								:class="
+									currentFrame.scene.bucketsStage.buckets
+										.length === 1
+										? 'grid-cols-1'
+										: 'grid-cols-1 md:grid-cols-2'
+								"
+							>
+								<div
+									v-for="b in currentFrame.scene.bucketsStage.buckets"
+									:key="b.id"
+									class="rounded-xl border p-3 flex flex-col justify-between gap-2"
+									:class="
+										b.status === 'rejected'
+											? 'border-dashed border-2 border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/25 opacity-70'
+											: b.status === 'accepted'
+												? 'border-emerald-300 dark:border-emerald-700 bg-white dark:bg-gray-900 shadow-xs'
+												: 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs'
+									"
+								>
+									<div
+										class="flex items-center justify-between gap-2 flex-wrap"
+									>
+										<span
+											class="font-mono text-[11px] font-bold text-gray-900 dark:text-gray-100"
+										>
+											{{ b.keyLabel }}
+										</span>
+										<span
+											v-if="b.status === 'accepted'"
+											class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+										>
+											<CheckCircle2 :size="10" />
+											{{ b.statusBadge || "Ammesso" }}
+										</span>
+										<span
+											v-else-if="b.status === 'rejected'"
+											class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
+										>
+											<XCircle :size="10" />
+											{{
+												b.statusBadge ||
+												"Scartato da HAVING"
+											}}
+										</span>
+									</div>
+
+									<div
+										class="space-y-1 font-mono text-[10px]"
+									>
+										<div
+											v-for="r in b.rows"
+											:key="r.id"
+											class="px-2 py-1 rounded bg-gray-50 dark:bg-gray-950/70 border border-gray-100 dark:border-gray-800 text-gray-700 dark:text-gray-300 flex items-center justify-between gap-2"
+										>
+											<span>{{ r.text }}</span>
+											<span
+												v-if="r.highlightNull"
+												class="px-1 py-0.2 rounded text-[9px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300 shrink-0"
+											>
+												NULL
+											</span>
+										</div>
+									</div>
+
+									<div
+										v-if="b.aggregates.length > 0"
+										class="flex flex-wrap gap-1.5 pt-1 border-t border-gray-100 dark:border-gray-800"
+									>
+										<span
+											v-for="(ag, aIdx) in b.aggregates"
+											:key="aIdx"
+											class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold"
+											:class="
+												ag.accent === 'sky'
+													? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+													: ag.accent === 'purple'
+														? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+														: ag.accent === 'amber'
+															? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+															: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+											"
+										>
+											<span>{{ ag.label }}</span>
+											<span class="opacity-60">=</span>
+											<span class="font-bold">{{ ag.value }}</span>
+										</span>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<!-- Mini-tabella Risultato finale opzionale -->
+						<div
+							v-if="
+								currentFrame.scene.outputRows &&
+								currentFrame.scene.outputColumns
+							"
+							class="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-white/95 dark:bg-gray-900/95 shadow-xs overflow-hidden"
+						>
+							<div
+								class="px-3 py-1.5 bg-emerald-50/80 dark:bg-emerald-950/40 border-b border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-between gap-2 flex-wrap"
+							>
+								<div class="flex items-center gap-1.5">
+									<ArrowDown
+										:size="12"
+										class="text-emerald-600 dark:text-emerald-400"
+									/>
+									<span
+										class="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-200"
+									>
+										{{
+											currentFrame.scene.outputTitle ||
+											"Risultato Finale"
+										}}
+									</span>
+								</div>
+								<div
+									v-if="currentFrame.scene.outputBadges"
+									class="flex items-center gap-1"
+								>
+									<span
+										v-for="badge in currentFrame.scene.outputBadges"
+										:key="badge"
+										class="px-2 py-0.5 rounded-full font-mono text-[9px] font-semibold bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+									>
+										{{ badge }}
+									</span>
+								</div>
+							</div>
+							<div class="overflow-x-auto">
+								<table
+									class="w-full text-left border-collapse font-mono text-[11px]"
+								>
+									<thead>
+										<tr
+											class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50"
+										>
+											<th
+												v-for="col in currentFrame.scene.outputColumns"
+												:key="col"
+												class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+											>
+												{{ col }}
+											</th>
+										</tr>
+									</thead>
+									<tbody
+										class="divide-y divide-gray-100 dark:divide-gray-800/70"
+									>
+										<tr
+											v-for="(row, rIdx) in currentFrame.scene.outputRows"
+											:key="rIdx"
+											class="text-gray-800 dark:text-gray-200"
+										>
+											<td
+												v-for="col in currentFrame.scene.outputColumns"
+												:key="col"
+												class="px-2.5 py-1 whitespace-nowrap"
+											>
+												{{ row[col] }}
 											</td>
 										</tr>
 									</tbody>

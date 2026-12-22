@@ -25,6 +25,14 @@ export interface TableSnapshot {
   rows: Record<string, any>[]
 }
 
+export interface GroupByPipelineSnapshot {
+  preWhereRows: Record<string, any>[]
+  postWhereRows: Record<string, any>[]
+  excludedWhereRows: Record<string, any>[]
+  postWhereGroupKeys: Record<string, any>[]
+  admittedHavingKeys: string[] | null
+}
+
 export interface TableConstraintSchema {
   name: string
   type: ConstraintType
@@ -397,4 +405,95 @@ export const fetchMatchingCtids = async (
 
   const res = await db.query<{ _ctid: string }>(query)
   return new Set(res.rows.map((r) => r._ctid))
+}
+
+export const serializeGroupKeyTuple = (values: any[]): string => {
+  if (values.length === 0) return '__ALL__'
+  return values
+    .map((val) => (val === null || val === undefined ? '__PGV_NULL__' : String(val)))
+    .join('\u001f')
+}
+
+export const fetchGroupByPipelineSnapshot = async (params: {
+  fromJoinSql: string
+  whereSql: string | null
+  havingSql: string | null
+  groupByColumns: string[]
+  groupByExprSqls: string[]
+}): Promise<GroupByPipelineSnapshot> => {
+  const db = getDb()
+  const { fromJoinSql, whereSql, havingSql, groupByColumns, groupByExprSqls } = params
+
+  const extraProjections: string[] = []
+  if (whereSql) {
+    extraProjections.push(`((${whereSql}) IS TRUE) AS __pgv_where_ok`)
+  }
+  groupByExprSqls.forEach((exprSql, idx) => {
+    extraProjections.push(`(${exprSql}) AS __pgv_gb_${idx}`)
+  })
+
+  const selectList =
+    extraProjections.length > 0 ? `*, ${extraProjections.join(', ')}` : '*'
+  const stageQuery = `SELECT ${selectList} ${fromJoinSql};`
+  const stageRes = await db.query<Record<string, any>>(stageQuery)
+
+  const preWhereRows: Record<string, any>[] = []
+  const postWhereRows: Record<string, any>[] = []
+  const excludedWhereRows: Record<string, any>[] = []
+  const postWhereGroupKeys: Record<string, any>[] = []
+
+  for (const rawRow of stageRes.rows) {
+    const passedWhere = whereSql ? rawRow.__pgv_where_ok === true : true
+    const cleanRow: Record<string, any> = {}
+    for (const [k, v] of Object.entries(rawRow)) {
+      if (k.startsWith('__pgv_')) continue
+      cleanRow[k] = v
+    }
+
+    preWhereRows.push(cleanRow)
+
+    if (passedWhere) {
+      postWhereRows.push(cleanRow)
+      const keyMap: Record<string, any> = {}
+      groupByColumns.forEach((colLabel, idx) => {
+        const gbKey = `__pgv_gb_${idx}`
+        keyMap[colLabel] = gbKey in rawRow ? rawRow[gbKey] : cleanRow[colLabel]
+      })
+      postWhereGroupKeys.push(keyMap)
+    } else {
+      excludedWhereRows.push(cleanRow)
+    }
+  }
+
+  let admittedHavingKeys: string[] | null = null
+  if (havingSql) {
+    try {
+      const whereClause = whereSql ? ` WHERE ${whereSql}` : ''
+      if (groupByExprSqls.length > 0) {
+        const gbSelects = groupByExprSqls
+          .map((exprSql, idx) => `(${exprSql}) AS __pgv_gb_${idx}`)
+          .join(', ')
+        const gbClause = groupByExprSqls.join(', ')
+        const havingQuery = `SELECT ${gbSelects} ${fromJoinSql}${whereClause} GROUP BY ${gbClause} HAVING ${havingSql};`
+        const havingRes = await db.query<Record<string, any>>(havingQuery)
+        admittedHavingKeys = havingRes.rows.map((r) =>
+          serializeGroupKeyTuple(groupByExprSqls.map((_, idx) => r[`__pgv_gb_${idx}`]))
+        )
+      } else {
+        const havingQuery = `SELECT 1 AS __pgv_whole_ok ${fromJoinSql}${whereClause} HAVING ${havingSql};`
+        const havingRes = await db.query<Record<string, any>>(havingQuery)
+        admittedHavingKeys = havingRes.rows.length > 0 ? ['__ALL__'] : []
+      }
+    } catch {
+      admittedHavingKeys = null
+    }
+  }
+
+  return {
+    preWhereRows,
+    postWhereRows,
+    excludedWhereRows,
+    postWhereGroupKeys,
+    admittedHavingKeys,
+  }
 }
