@@ -18,7 +18,7 @@ export interface SkeletonCol {
 export interface FlowColumn {
     key: string
     label: string
-    highlight?: 'normal' | 'selected' | 'dimmed' | 'added'
+    highlight?: 'normal' | 'selected' | 'filtered' | 'dimmed' | 'added'
 }
 
 export interface FlowRow {
@@ -464,7 +464,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             columns: [
                                 { key: 'id', label: 'id' },
                                 { key: 'nome', label: 'nome' },
-                                { key: 'ruolo', label: 'ruolo', highlight: 'selected' },
+                                { key: 'ruolo', label: 'ruolo', highlight: 'filtered' },
                                 { key: 'attivo', label: 'attivo' },
                             ],
                             rows: [
@@ -485,8 +485,8 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             columns: [
                                 { key: 'id', label: 'id' },
                                 { key: 'nome', label: 'nome' },
-                                { key: 'ruolo', label: 'ruolo', highlight: 'selected' },
-                                { key: 'attivo', label: 'attivo', highlight: 'selected' },
+                                { key: 'ruolo', label: 'ruolo', highlight: 'filtered' },
+                                { key: 'attivo', label: 'attivo', highlight: 'filtered' },
                             ],
                             rows: [
                                 { id: '1', ctid: '(0,1)', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
@@ -741,7 +741,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             tableName: 'prodotti',
                             columns: [
                                 { key: 'nome', label: 'nome' },
-                                { key: 'sconto', label: 'sconto', highlight: 'selected' },
+                                { key: 'sconto', label: 'sconto', highlight: 'filtered' },
                             ],
                             rows: [
                                 { id: '1', status: 'dimmed', cells: { nome: 'Tastiera Meccanica', sconto: '10.00' } },
