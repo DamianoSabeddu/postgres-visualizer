@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ShieldAlert, ShieldCheck } from "lucide-vue-next";
-import type { WhiteboardScene } from "../../../../data/lessons";
+import type { WhiteboardScene } from "../../../../curriculum/types";
 
 type ConstraintGateSceneData = Extract<
 	WhiteboardScene,

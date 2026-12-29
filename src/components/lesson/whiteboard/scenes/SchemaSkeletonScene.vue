@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Key, Table } from "lucide-vue-next";
-import type { SkeletonCol, WhiteboardScene } from "../../../../data/lessons";
+import type { SkeletonCol, WhiteboardScene } from "../../../../curriculum/types";
 
 type SchemaSkeletonSceneData = Extract<
 	WhiteboardScene,

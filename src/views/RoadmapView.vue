@@ -11,7 +11,7 @@ import {
 	Cpu,
 	Search,
 } from "lucide-vue-next";
-import { ROADMAP_CONCEPTS, type ConceptConfig } from "../data/concepts";
+import { ROADMAP_CONCEPTS, type ConceptConfig } from "../curriculum";
 import { useDbStore } from "../store/useDbStore";
 
 const dbStore = useDbStore();

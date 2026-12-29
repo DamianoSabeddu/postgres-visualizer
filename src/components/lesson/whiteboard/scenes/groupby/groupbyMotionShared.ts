@@ -5,7 +5,7 @@ import type {
 	GroupByMotionRow,
 	OrderClauseItem,
 	OrderFunnelStep,
-} from "../../../../../data/lessons";
+} from "../../../../../curriculum/types";
 
 export const isAggMode = (mode: GroupByMotionMode) =>
 	mode === "agg-table" ||

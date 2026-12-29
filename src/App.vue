@@ -14,7 +14,7 @@ import {
 } from "lucide-vue-next";
 import { useDark, useToggle } from "@vueuse/core";
 import { useDbStore } from "./store/useDbStore";
-import { type ConceptConfig } from "./data/concepts";
+import { type ConceptConfig } from "./curriculum/types";
 import RoadmapView from "./views/RoadmapView.vue";
 import LessonView from "./views/LessonView.vue";
 import HomeView from "./views/HomeView.vue";

@@ -2,7 +2,7 @@ import type {
 	FlowColumn,
 	FlowRow,
 	WhiteboardFrame,
-} from "../../../../data/lessons";
+} from "../../../../curriculum/types";
 
 export type NavDirection = "forward" | "back";
 export type MagicItemState = "entering" | "staying" | "exiting";

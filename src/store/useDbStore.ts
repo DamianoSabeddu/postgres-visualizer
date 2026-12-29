@@ -26,7 +26,7 @@ import {
     ROADMAP_CONCEPTS,
     type ConceptConfig,
     type ValidationContext,
-} from '../data/concepts'
+} from '../curriculum'
 
 export type RowDiffStatus = 'unchanged' | 'inserted' | 'updated' | 'deleted'
 
