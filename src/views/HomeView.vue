@@ -48,6 +48,12 @@ const isGroupByMode = computed(
 	() => dbStore.activeConcept.visualizerMode === "groupby",
 );
 
+const isQueryDirty = computed(
+	() =>
+		!dbStore.lastExecutedSql.trim() ||
+		dbStore.activeQuery.trim() !== dbStore.lastExecutedSql.trim(),
+);
+
 const totalChallenges = computed(
 	() => dbStore.activeConcept.challenges.length,
 );
@@ -353,7 +359,7 @@ const toggleHint = (challengeId: string) => {
 							<BarChart3 :size="12" />
 							<span>Pipeline & Bucket</span>
 							<span
-								v-if="dbStore.dbError?.code === '42803'"
+								v-if="dbStore.dbError"
 								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
 							/>
 						</button>
@@ -443,56 +449,27 @@ const toggleHint = (challengeId: string) => {
 				:tables-data="dbStore.tablesData"
 				:group-by-analysis="dbStore.groupByAnalysis"
 				:group-by-pipeline-snapshot="dbStore.groupByPipelineSnapshot"
+				:query-meta="dbStore.queryMeta"
 				:query-result="dbStore.results"
 				:last-error="dbStore.dbError"
 				:last-sql="dbStore.lastExecutedSql"
+				:is-query-dirty="isQueryDirty"
+				:execution-id="dbStore.executionId"
+				@switch-panel="activePanel = $event"
 			>
 				<template #hint>
-					<div
-						v-if="dbStore.dbError"
-						class="w-full text-left p-3 rounded-lg text-xs font-mono bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 space-y-1"
+					<p
+						v-if="!dbStore.dbError && isQueryDirty"
+						class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-1.5"
 					>
-						<div class="flex items-center gap-2 font-bold">
-							<ShieldAlert
-								v-if="dbStore.dbError.violatedConstraintType"
-								:size="14"
-								class="shrink-0"
-							/>
-							<AlertCircle v-else :size="14" class="shrink-0" />
-							<span v-if="dbStore.dbError.violatedConstraintType">
-								Vincolo
-								{{ dbStore.dbError.violatedConstraintType }}
-								violato (SQLSTATE {{ dbStore.dbError.code }})
-							</span>
-							<span v-else-if="dbStore.dbError.code">
-								Errore SQL (SQLSTATE {{ dbStore.dbError.code }})
-							</span>
-							<span v-else>Errore SQL</span>
-						</div>
-						<p
-							v-if="dbStore.dbError.friendlyExplanation"
-							class="font-sans text-xs text-red-800 dark:text-red-200 leading-relaxed"
-						>
-							{{ dbStore.dbError.friendlyExplanation }}
-						</p>
-						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
-						<p
-							v-if="dbStore.dbError.detail"
-							class="text-[11px] opacity-80"
-						>
-							{{ dbStore.dbError.detail }}
-						</p>
-					</div>
-					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
-						Premi
+						Query modificata: premi
 						<kbd
-							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
+							class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
 						oppure clicca
-						<strong class="text-gray-600 dark:text-gray-300"
-							>Esegui Query</strong
-						>.
+						<strong class="font-semibold">Esegui Query</strong> per
+						aggiornare i risultati.
 					</p>
 				</template>
 			</GroupByVisualizer>

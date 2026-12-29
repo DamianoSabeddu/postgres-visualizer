@@ -30,6 +30,7 @@ export interface GroupByPipelineSnapshot {
   postWhereRows: Record<string, any>[]
   excludedWhereRows: Record<string, any>[]
   postWhereGroupKeys: Record<string, any>[]
+  excludedWhereGroupKeys?: Record<string, any>[]
   admittedHavingKeys: string[] | null
 }
 
@@ -407,11 +408,29 @@ export const fetchMatchingCtids = async (
   return new Set(res.rows.map((r) => r._ctid))
 }
 
+export const serializeGroupKeyValue = (val: unknown): string => {
+  if (val === null || val === undefined) return '__PGV_NULL__'
+  if (val instanceof Date) return `date:${val.toISOString()}`
+  if (typeof val === 'boolean') return `bool:${val ? '1' : '0'}`
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? `num:${Object.is(val, -0) ? 0 : val}` : `str:${String(val)}`
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim()
+    if (trimmed !== '' && /^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      const parsed = Number(trimmed)
+      if (Number.isFinite(parsed)) {
+        return `num:${Object.is(parsed, -0) ? 0 : parsed}`
+      }
+    }
+    return `str:${val}`
+  }
+  return `str:${String(val)}`
+}
+
 export const serializeGroupKeyTuple = (values: any[]): string => {
   if (values.length === 0) return '__ALL__'
-  return values
-    .map((val) => (val === null || val === undefined ? '__PGV_NULL__' : String(val)))
-    .join('\u001f')
+  return values.map((val) => serializeGroupKeyValue(val)).join('\u001f')
 }
 
 export const fetchGroupByPipelineSnapshot = async (params: {
@@ -441,6 +460,7 @@ export const fetchGroupByPipelineSnapshot = async (params: {
   const postWhereRows: Record<string, any>[] = []
   const excludedWhereRows: Record<string, any>[] = []
   const postWhereGroupKeys: Record<string, any>[] = []
+  const excludedWhereGroupKeys: Record<string, any>[] = []
 
   for (const rawRow of stageRes.rows) {
     const passedWhere = whereSql ? rawRow.__pgv_where_ok === true : true
@@ -450,18 +470,20 @@ export const fetchGroupByPipelineSnapshot = async (params: {
       cleanRow[k] = v
     }
 
+    const keyMap: Record<string, any> = {}
+    groupByColumns.forEach((colLabel, idx) => {
+      const gbKey = `__pgv_gb_${idx}`
+      keyMap[colLabel] = gbKey in rawRow ? rawRow[gbKey] : cleanRow[colLabel]
+    })
+
     preWhereRows.push(cleanRow)
 
     if (passedWhere) {
       postWhereRows.push(cleanRow)
-      const keyMap: Record<string, any> = {}
-      groupByColumns.forEach((colLabel, idx) => {
-        const gbKey = `__pgv_gb_${idx}`
-        keyMap[colLabel] = gbKey in rawRow ? rawRow[gbKey] : cleanRow[colLabel]
-      })
       postWhereGroupKeys.push(keyMap)
     } else {
       excludedWhereRows.push(cleanRow)
+      excludedWhereGroupKeys.push(keyMap)
     }
   }
 
@@ -494,6 +516,7 @@ export const fetchGroupByPipelineSnapshot = async (params: {
     postWhereRows,
     excludedWhereRows,
     postWhereGroupKeys,
+    excludedWhereGroupKeys,
     admittedHavingKeys,
   }
 }

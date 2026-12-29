@@ -8,25 +8,42 @@ import {
 	CheckCircle2,
 	XCircle,
 	AlertTriangle,
-	Table,
 	Sparkles,
-	Eye,
 	X,
-	ArrowUpDown,
-	Scissors,
 	Calculator,
-	Database,
+	Play,
+	Pause,
+	ChevronLeft,
+	ChevronRight,
+	RotateCcw,
+	LayoutGrid,
+	Table,
+	ArrowUpRight,
 } from "lucide-vue-next";
-import {
-	serializeGroupKeyTuple,
-	type GroupByPipelineSnapshot,
-	type TableSnapshot,
-} from "../../services/db";
 import type {
-	GroupByAggregateInfo,
-	GroupByAnalysis,
-} from "../../services/ast";
+	GroupByPipelineSnapshot,
+	TableSnapshot,
+} from "../../services/db";
+import type { GroupByAnalysis, QueryMetadata } from "../../services/ast";
 import type { DbErrorInfo } from "../../store/useDbStore";
+import { useReducedMotion } from "../../composables/useReducedMotion";
+import GroupByResultCard from "./groupby/GroupByResultCard.vue";
+import GroupByStepPlayer from "./groupby/GroupByStepPlayer.vue";
+import { mapGroupByPipelineError } from "./groupby/errorMapper";
+import {
+	ORDER_COMPARISON_ROWS,
+	buildAstClauseChips,
+	buildBuckets,
+	buildLabeledPipelineRows,
+	buildPipelineNodes,
+	computeSelectedLineage,
+	formatCellValue,
+	getAggregatePillClass,
+	mapStageToPlayerPhase,
+	matchResultRowsToBuckets,
+	pickBucketMiniColumns,
+} from "./groupby/pipelineModel";
+import type { PipelineStageId, PlayerPhaseId } from "./groupby/types";
 
 const props = withDefaults(
 	defineProps<{
@@ -34,89 +51,111 @@ const props = withDefaults(
 		tablesData: Record<string, TableSnapshot>;
 		groupByAnalysis?: GroupByAnalysis | null;
 		groupByPipelineSnapshot?: GroupByPipelineSnapshot | null;
+		queryMeta?: QueryMetadata | null;
 		queryResult: Record<string, any>[];
 		lastError?: DbErrorInfo | null;
 		lastSql?: string;
+		isQueryDirty?: boolean;
+		executionId?: number;
 	}>(),
 	{
 		groupByAnalysis: null,
 		groupByPipelineSnapshot: null,
+		queryMeta: null,
 		lastError: null,
 		lastSql: "",
+		isQueryDirty: false,
+		executionId: 0,
 	},
 );
 
-type PipelineStageId =
-	| "from"
-	| "join"
-	| "where"
-	| "groupby"
-	| "aggregates"
-	| "having"
-	| "select"
-	| "orderby"
-	| "limit";
+const emit = defineEmits<{
+	(e: "switch-panel", panel: "data" | "schema"): void;
+}>();
 
-const focusedStage = ref<PipelineStageId | null>(null);
+const { prefersReducedMotion } = useReducedMotion();
+
 const showOrderComparison = ref(false);
 const hoveredBucketSig = ref<string | null>(null);
-const pinnedBucketSig = ref<string | null>(null);
+const selectedBucketSig = ref<string | null>(null);
+
+// Stato player animato passo-passo (esplicito su clic "Anima" / "←" "→" / pill di fase)
+const isPlayerActive = ref(false);
+const isPlaying = ref(false);
+const activePhase = ref<PlayerPhaseId>("from");
+const stepDirection = ref<"forward" | "back">("forward");
+const hasFinishedPlayback = ref(false);
 
 const activeBucketSig = computed(
-	() => pinnedBucketSig.value ?? hoveredBucketSig.value,
+	() => hoveredBucketSig.value ?? selectedBucketSig.value,
 );
 
-watch(
-	() => [props.lastSql, props.groupByAnalysis, props.queryResult],
-	() => {
-		focusedStage.value = null;
-		hoveredBucketSig.value = null;
-		pinnedBucketSig.value = null;
-	},
+// --- CASO A: MAPPATURA ERRORE SQLSTATE / SINTASSI -> FASE PIPELINE ---
+const pipelineError = computed(() =>
+	mapGroupByPipelineError(
+		props.lastError,
+		props.groupByAnalysis,
+		props.queryMeta,
+		props.lastSql,
+	),
 );
 
-const toggleFocusStage = (id: PipelineStageId, active: boolean) => {
-	if (!active) return;
-	focusedStage.value = focusedStage.value === id ? null : id;
-};
+// --- CASO C: QUERY VALIDA MA NON MAPPABILE AI BUCKET ---
+const isMappableToBuckets = computed(() => {
+	if (props.lastError) return false;
+	const a = props.groupByAnalysis;
+	if (!a) return false;
+	if (a.hasJoin && !props.groupByPipelineSnapshot) return false;
+	return true;
+});
 
-const togglePinBucket = (sig: string) => {
-	pinnedBucketSig.value = pinnedBucketSig.value === sig ? null : sig;
-};
-
-// --- RILEVAMENTO ERRORE SQLSTATE 42803 ---
-const error42803Info = computed<{
-	blockedStage: "where" | "groupby";
-	stageTitle: string;
-	headline: string;
-	tip: string;
-} | null>(() => {
-	if (!props.lastError || props.lastError.code !== "42803") return null;
-	const msg = props.lastError.message || "";
-	const isAggregateInWhere =
-		/aggregate functions are not allowed in where/i.test(msg) ||
-		Boolean(props.groupByAnalysis?.hasAggregateInWhere);
-
-	if (isAggregateInWhere) {
+const unmappableReason = computed(() => {
+	const meta = props.queryMeta;
+	if (!meta) {
 		return {
-			blockedStage: "where",
-			stageTitle: "Step 3 · WHERE",
-			headline:
-				"Blocco allo Step 3 (WHERE): funzione di aggregazione usata prima dei bucket",
-			tip: "WHERE filtra una riga alla volta allo Step 3, quando i gruppi non esistono ancora. Sposta la condizione con COUNT / SUM / AVG nella clausola HAVING (Step 6).",
+			title: "Esegui una query con GROUP BY o aggregazioni",
+			body: "Scrivi una query con GROUP BY, COUNT, SUM, AVG, MIN o MAX e premi Esegui Query per esplorare la pipeline.",
+			targetPanel: "data" as const,
+			targetLabel: "Apri Dati & Diff",
 		};
 	}
-
+	if (meta.operationCategory === "ddl") {
+		return {
+			title: "Istruzione di struttura (DDL) eseguita",
+			body: "Questa istruzione modifica lo schema delle tabelle e non genera bucket di aggregazione. Ispeziona il risultato nel tab Schema & Vincoli.",
+			targetPanel: "schema" as const,
+			targetLabel: "Apri Schema & Vincoli",
+		};
+	}
+	if (meta.operationCategory === "dml") {
+		return {
+			title: "Operazione sui dati (DML) eseguita",
+			body: "INSERT, UPDATE e DELETE modificano le righe della tabella senza costruire bucket GROUP BY. Puoi vedere le differenze riga per riga in Dati & Diff.",
+			targetPanel: "data" as const,
+			targetLabel: "Apri Dati & Diff",
+		};
+	}
+	if (
+		meta.statementType === "with" ||
+		meta.statementType === "union" ||
+		(props.groupByAnalysis?.hasJoin && !props.groupByPipelineSnapshot)
+	) {
+		return {
+			title: "Query complessa non rappresentabile a bucket",
+			body: "Le query con CTE (WITH), UNION o subquery complesse vengono comunque eseguite davvero da PostgreSQL: qui sotto vedi il risultato reale restituito da PGlite.",
+			targetPanel: "data" as const,
+			targetLabel: "Apri in Dati & Diff",
+		};
+	}
 	return {
-		blockedStage: "groupby",
-		stageTitle: "Step 4 · GROUP BY",
-		headline:
-			"Blocco allo Step 4 (GROUP BY): colonna nella SELECT mancante dal GROUP BY",
-		tip: "Ogni colonna che compare nella SELECT fuori da una funzione di aggregazione (COUNT, SUM, AVG, MIN, MAX) deve comparire anche nel GROUP BY per definire i bucket.",
+		title: "Query di lettura riga per riga (senza GROUP BY)",
+		body: `Questa SELECT non contiene GROUP BY né funzioni di aggregazione (${props.queryResult.length} righe restituite). Aggiungi GROUP BY categoria oppure COUNT(*) / SUM(importo) per attivare i bucket.`,
+		targetPanel: "data" as const,
+		targetLabel: "Apri in Dati & Diff",
 	};
 });
 
-// --- RIGHE INTERMEDIE DELLA PIPELINE ---
+// --- DATI REALI DELLA PIPELINE (100% DA PGLITE + AST) ---
 const preWhereRows = computed<Record<string, any>[]>(() => {
 	if (props.groupByPipelineSnapshot) {
 		return props.groupByPipelineSnapshot.preWhereRows;
@@ -130,273 +169,35 @@ const preWhereRows = computed<Record<string, any>[]>(() => {
 	});
 });
 
-const postWhereRows = computed<Record<string, any>[]>(() => {
-	if (props.groupByPipelineSnapshot) {
-		return props.groupByPipelineSnapshot.postWhereRows;
-	}
-	return preWhereRows.value;
-});
-
-const excludedWhereRows = computed<Record<string, any>[]>(() => {
-	return props.groupByPipelineSnapshot?.excludedWhereRows ?? [];
-});
-
-const whereStageItems = computed<
-	{ row: Record<string, any>; excluded: boolean }[]
->(() => {
-	if (!props.groupByPipelineSnapshot) {
-		return preWhereRows.value.map((row) => ({ row, excluded: false }));
-	}
-	const excludedSet = new Set(props.groupByPipelineSnapshot.excludedWhereRows);
-	return props.groupByPipelineSnapshot.preWhereRows.map((row) => ({
-		row,
-		excluded: excludedSet.has(row),
-	}));
-});
+const labeledRows = computed(() =>
+	buildLabeledPipelineRows(
+		preWhereRows.value,
+		props.groupByPipelineSnapshot,
+		props.groupByAnalysis,
+	),
+);
 
 const previewRowColumns = computed<string[]>(() => {
-	const sample = preWhereRows.value[0] ?? postWhereRows.value[0];
+	const sample =
+		labeledRows.value.allRows[0]?.row ??
+		labeledRows.value.passedRows[0]?.row;
 	if (!sample) return [];
 	return Object.keys(sample).filter((k) => k !== "_ctid");
 });
 
-// --- RISOLUZIONE VALORI COLONNE & CALCOLO AGGREGAZIONI SICURE ---
-const stripQualifier = (col: string): string => {
-	const cleaned = col.replace(/"/g, "").trim();
-	const dotIdx = cleaned.lastIndexOf(".");
-	return dotIdx >= 0 ? cleaned.slice(dotIdx + 1) : cleaned;
-};
+const bucketMiniColumns = computed(() =>
+	pickBucketMiniColumns(previewRowColumns.value, props.groupByAnalysis),
+);
 
-const readRowValue = (row: Record<string, any>, rawCol: string): any => {
-	const clean = rawCol.replace(/"/g, "").trim();
-	if (clean in row) return row[clean];
-	const bare = stripQualifier(clean);
-	if (bare in row) return row[bare];
-	const lowerBare = bare.toLowerCase();
-	const foundKey = Object.keys(row).find((k) => k.toLowerCase() === lowerBare);
-	return foundKey ? row[foundKey] : undefined;
-};
-
-const formatDisplayNumber = (value: number): string => {
-	if (!Number.isFinite(value)) return "NULL";
-	if (Number.isInteger(value)) return String(value);
-	return Number(value.toFixed(2)).toString();
-};
-
-const formatCellValue = (val: any): string => {
-	if (val === null || val === undefined) return "NULL";
-	if (typeof val === "number") return formatDisplayNumber(val);
-	return String(val);
-};
-
-interface ComputedAggregatePill {
-	label: string;
-	alias?: string;
-	valueText: string;
-	fn: GroupByAggregateInfo["fn"];
-}
-
-const computeAggregateForRows = (
-	agg: GroupByAggregateInfo,
-	rows: Record<string, any>[],
-): ComputedAggregatePill => {
-	const distinctPrefix = agg.distinct ? "DISTINCT " : "";
-	const label = `${agg.fn}(${distinctPrefix}${agg.arg})`;
-
-	if (agg.fn === "COUNT") {
-		if (agg.arg === "*") {
-			return {
-				label,
-				alias: agg.alias,
-				valueText: String(rows.length),
-				fn: agg.fn,
-			};
-		}
-		const nonNull = rows
-			.map((r) => readRowValue(r, agg.arg))
-			.filter((v) => v !== null && v !== undefined);
-		const count = agg.distinct
-			? new Set(nonNull.map((v) => String(v))).size
-			: nonNull.length;
-		return {
-			label,
-			alias: agg.alias,
-			valueText: String(count),
-			fn: agg.fn,
-		};
-	}
-
-	const rawNonNull = rows
-		.map((r) => readRowValue(r, agg.arg))
-		.filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
-
-	if (rawNonNull.length === 0) {
-		return {
-			label,
-			alias: agg.alias,
-			valueText: "NULL",
-			fn: agg.fn,
-		};
-	}
-
-	const numericValues = rawNonNull
-		.map((v) => Number(v))
-		.filter((n) => !Number.isNaN(n));
-
-	if (agg.fn === "SUM" || agg.fn === "AVG") {
-		if (numericValues.length === 0) {
-			return { label, alias: agg.alias, valueText: "NULL", fn: agg.fn };
-		}
-		const targetNums = agg.distinct
-			? Array.from(new Set(numericValues))
-			: numericValues;
-		const sum = targetNums.reduce((acc, n) => acc + n, 0);
-		const out = agg.fn === "SUM" ? sum : sum / targetNums.length;
-		return {
-			label,
-			alias: agg.alias,
-			valueText: formatDisplayNumber(out),
-			fn: agg.fn,
-		};
-	}
-
-	if (numericValues.length === rawNonNull.length) {
-		const out =
-			agg.fn === "MIN"
-				? Math.min(...numericValues)
-				: Math.max(...numericValues);
-		return {
-			label,
-			alias: agg.alias,
-			valueText: formatDisplayNumber(out),
-			fn: agg.fn,
-		};
-	}
-
-	const sortedStrings = rawNonNull.map((v) => String(v)).sort();
-	const out =
-		agg.fn === "MIN"
-			? (sortedStrings[0] ?? "NULL")
-			: (sortedStrings[sortedStrings.length - 1] ?? "NULL");
-	return {
-		label,
-		alias: agg.alias,
-		valueText: out,
-		fn: agg.fn,
-	};
-};
-
-// --- COSTRUZIONE BUCKET GROUP BY + ESITO HAVING DETERMINISTICO ---
-interface BucketItem {
-	signature: string;
-	keyEntries: { col: string; value: any }[];
-	title: string;
-	rows: Record<string, any>[];
-	aggregates: ComputedAggregatePill[];
-	havingStatus: "accepted" | "rejected" | "none";
-}
-
-const buckets = computed<BucketItem[]>(() => {
-	const analysis = props.groupByAnalysis;
-	if (!analysis || props.lastError) return [];
-
-	const rows = postWhereRows.value;
-	const groupCols = analysis.groupByColumns;
-	const snapKeys = props.groupByPipelineSnapshot?.postWhereGroupKeys ?? [];
-	const admittedKeys = props.groupByPipelineSnapshot?.admittedHavingKeys ?? null;
-	const admittedSet = admittedKeys !== null ? new Set(admittedKeys) : null;
-
-	const map = new Map<
-		string,
-		{ keyEntries: { col: string; value: any }[]; rows: Record<string, any>[] }
-	>();
-
-	if (groupCols.length === 0) {
-		// Aggregazione su tutta la tabella (bucket unico)
-		map.set("__ALL__", {
-			keyEntries: [],
-			rows: [...rows],
-		});
-	} else {
-		rows.forEach((row, idx) => {
-			const snapKeyObj = snapKeys[idx];
-			const keyEntries = groupCols.map((col) => {
-				const val =
-					snapKeyObj && col in snapKeyObj
-						? snapKeyObj[col]
-						: readRowValue(row, col);
-				return { col, value: val };
-			});
-			const sig = serializeGroupKeyTuple(keyEntries.map((k) => k.value));
-			const existing = map.get(sig);
-			if (existing) {
-				existing.rows.push(row);
-			} else {
-				map.set(sig, { keyEntries, rows: [row] });
-			}
-		});
-	}
-
-	const list: BucketItem[] = [];
-	for (const [sig, entry] of map.entries()) {
-		const title =
-			entry.keyEntries.length === 0
-				? "Tutta la tabella"
-				: entry.keyEntries
-						.map((k) => {
-							const formatted =
-								k.value === null || k.value === undefined
-									? "NULL"
-									: `'${String(k.value)}'`;
-							return `${k.col} = ${formatted}`;
-						})
-						.join(" · ");
-
-		const computedAggs = analysis.aggregates.map((agg) =>
-			computeAggregateForRows(agg, entry.rows),
-		);
-
-		let havingStatus: BucketItem["havingStatus"] = "none";
-		if (analysis.hasHaving) {
-			if (admittedSet !== null) {
-				havingStatus = admittedSet.has(sig) ? "accepted" : "rejected";
-			} else {
-				// Fallback sicuro: verifica presenza del bucket nel queryResult
-				const foundInOutput = props.queryResult.some((outRow) => {
-					if (entry.keyEntries.length === 0) return true;
-					return entry.keyEntries.every((k) => {
-						const direct = readRowValue(outRow, k.col);
-						if (direct !== undefined) {
-							return (
-								(direct === null && k.value === null) ||
-								String(direct) === String(k.value)
-							);
-						}
-						return Object.values(outRow).some(
-							(v) =>
-								(v === null && k.value === null) ||
-								(v !== null &&
-									v !== undefined &&
-									String(v) === String(k.value)),
-						);
-					});
-				});
-				havingStatus = foundInOutput ? "accepted" : "rejected";
-			}
-		}
-
-		list.push({
-			signature: sig,
-			keyEntries: entry.keyEntries,
-			title,
-			rows: entry.rows,
-			aggregates: computedAggs,
-			havingStatus,
-		});
-	}
-
-	return list;
-});
+const buckets = computed(() =>
+	buildBuckets({
+		analysis: props.groupByAnalysis,
+		labeledRows: labeledRows.value,
+		snapshot: props.groupByPipelineSnapshot,
+		queryResult: props.queryResult,
+		hasError: Boolean(props.lastError),
+	}),
+);
 
 const acceptedBucketsCount = computed(() => {
 	if (!props.groupByAnalysis?.hasHaving) return buckets.value.length;
@@ -408,273 +209,255 @@ const rejectedBucketsCount = computed(() => {
 	return buckets.value.filter((b) => b.havingStatus === "rejected").length;
 });
 
-// --- MATCH BIDIREZIONALE TRA RIGHE RISULTATO FINALE E BUCKET ---
 const resultColumns = computed<string[]>(() => {
 	const first = props.queryResult[0];
 	return first ? Object.keys(first) : [];
 });
 
-const resultRowBucketSignatures = computed<(string | null)[]>(() => {
-	const analysis = props.groupByAnalysis;
-	if (!analysis || buckets.value.length === 0) {
-		return props.queryResult.map(() => null);
-	}
-	if (analysis.groupByColumns.length === 0) {
-		return props.queryResult.map(() => "__ALL__");
-	}
+const resultRowBucketSignatures = computed(() =>
+	matchResultRowsToBuckets(
+		props.queryResult,
+		props.groupByAnalysis,
+		buckets.value,
+	),
+);
 
-	return props.queryResult.map((outRow) => {
-		// 1. Prova match diretto su colonne non-aliased
-		const directVals = analysis.groupByColumns.map((col) =>
-			readRowValue(outRow, col),
-		);
-		if (directVals.every((v) => v !== undefined)) {
-			const sig = serializeGroupKeyTuple(directVals);
-			if (buckets.value.some((b) => b.signature === sig)) {
-				return sig;
-			}
-		}
+const havingRejectedBuckets = computed(() =>
+	buckets.value
+		.filter((b) => b.havingStatus === "rejected")
+		.map((b) => ({
+			signature: b.signature,
+			shortLabel: b.shortLabel,
+			title: b.title,
+			rowCount: b.rows.length,
+		})),
+);
 
-		// 2. Fallback agnostico agli alias: cerca bucket con valori chiave presenti nella riga risultato
-		const matched = buckets.value.find((bucket) => {
-			if (bucket.havingStatus === "rejected") return false;
-			return bucket.keyEntries.every((k) => {
-				if (k.value === null || k.value === undefined) {
-					return Object.values(outRow).some(
-						(v) => v === null || v === undefined,
-					);
-				}
-				const targetStr = String(k.value);
-				return Object.values(outRow).some(
-					(v) => v !== null && v !== undefined && String(v) === targetStr,
-				);
-			});
-		});
+const selectedLineage = computed(() =>
+	computeSelectedLineage(selectedBucketSig.value, buckets.value),
+);
 
-		return matched?.signature ?? null;
-	});
-});
-
-// --- COLONNE COMPATTE PER MINI-RIGHE DENTRO OGNI BUCKET ---
-const bucketMiniColumns = computed<string[]>(() => {
-	const cols = previewRowColumns.value;
-	if (cols.length === 0) return [];
-	const priority: string[] = [];
-	const pushIfExists = (name: string) => {
-		const bare = stripQualifier(name);
-		const found = cols.find((c) => c.toLowerCase() === bare.toLowerCase());
-		if (found && !priority.includes(found)) priority.push(found);
-	};
-
-	const analysis = props.groupByAnalysis;
-	if (analysis) {
-		for (const agg of analysis.aggregates) {
-			if (agg.arg && agg.arg !== "*") pushIfExists(agg.arg);
-		}
-	}
-	for (const nice of [
-		"nome",
-		"categoria",
-		"importo",
-		"stato",
-		"codice_promo",
-		"area",
-		"id",
-	]) {
-		pushIfExists(nice);
-	}
-	for (const c of cols) {
-		if (!priority.includes(c)) priority.push(c);
-	}
-	return priority.slice(0, 4);
-});
-
-// --- NODI BARRA PIPELINE (9 FASI REALI DI ESECUZIONE) ---
-interface PipelineNode {
-	id: PipelineStageId;
-	step: number;
-	label: string;
-	active: boolean;
-	blocked: boolean;
-	counter: string;
-	writtenRank: number;
-}
-
-const pipelineNodes = computed<PipelineNode[]>(() => {
+// --- FASI REALI ATTIVE DEL PLAYER ---
+const activePlayerPhases = computed<PlayerPhaseId[]>(() => {
 	const a = props.groupByAnalysis;
-	const is42803 = error42803Info.value;
-	const hasValidResult = Boolean(a && !props.lastError);
-
-	const fromCount = preWhereRows.value.length;
-	const postWhereCount = postWhereRows.value.length;
-	const excludedCount = excludedWhereRows.value.length;
-	const bucketCount = buckets.value.length;
-	const acceptedCount = acceptedBucketsCount.value;
-	const rejectedCount = rejectedBucketsCount.value;
-	const finalCount = props.queryResult.length;
-
-	return [
-		{
-			id: "from",
-			step: 1,
-			label: "FROM",
-			active: Boolean(a?.fromTable),
-			blocked: false,
-			counter: hasValidResult ? `${fromCount} righe` : a?.fromTable || "—",
-			writtenRank: 2,
-		},
-		{
-			id: "join",
-			step: 2,
-			label: "JOIN",
-			active: Boolean(a?.hasJoin),
-			blocked: false,
-			counter: a?.hasJoin
-				? hasValidResult
-					? `${fromCount} unite`
-					: a.joinSummary || "attiva"
-				: "—",
-			writtenRank: 3,
-		},
-		{
-			id: "where",
-			step: 3,
-			label: "WHERE",
-			active: Boolean(a?.hasWhere) || is42803?.blockedStage === "where",
-			blocked: is42803?.blockedStage === "where",
-			counter:
-				is42803?.blockedStage === "where"
-					? "BLOCCO 42803"
-					: a?.hasWhere && hasValidResult
-						? excludedCount > 0
-							? `${postWhereCount} ok (-${excludedCount})`
-							: `${postWhereCount} ok`
-						: "—",
-			writtenRank: 4,
-		},
-		{
-			id: "groupby",
-			step: 4,
-			label: "GROUP BY",
-			active:
-				Boolean(a && (a.groupByColumns.length > 0 || a.aggregates.length > 0)) ||
-				is42803?.blockedStage === "groupby",
-			blocked: is42803?.blockedStage === "groupby",
-			counter:
-				is42803?.blockedStage === "groupby"
-					? "BLOCCO 42803"
-					: hasValidResult
-						? a?.groupByColumns.length
-							? `${bucketCount} bucket`
-							: "1 bucket"
-						: "—",
-			writtenRank: 5,
-		},
-		{
-			id: "aggregates",
-			step: 5,
-			label: "Aggregazioni",
-			active: Boolean(a && a.aggregates.length > 0),
-			blocked: false,
-			counter: a?.aggregates.length ? `${a.aggregates.length} funz.` : "—",
-			writtenRank: 1,
-		},
-		{
-			id: "having",
-			step: 6,
-			label: "HAVING",
-			active: Boolean(a?.hasHaving),
-			blocked: false,
-			counter:
-				a?.hasHaving && hasValidResult
-					? rejectedCount > 0
-						? `${acceptedCount} ok (-${rejectedCount})`
-						: `${acceptedCount} ok`
-					: "—",
-			writtenRank: 6,
-		},
-		{
-			id: "select",
-			step: 7,
-			label: "SELECT",
-			active: Boolean(a),
-			blocked: false,
-			counter: hasValidResult ? `${finalCount} righe` : "—",
-			writtenRank: 1,
-		},
-		{
-			id: "orderby",
-			step: 8,
-			label: "ORDER BY",
-			active: Boolean(a?.hasOrderBy),
-			blocked: false,
-			counter: a?.hasOrderBy ? "Ordinato" : "—",
-			writtenRank: 7,
-		},
-		{
-			id: "limit",
-			step: 9,
-			label: "LIMIT",
-			active: Boolean(a?.hasLimit),
-			blocked: false,
-			counter: a?.hasLimit ? `Max ${finalCount}` : "—",
-			writtenRank: 8,
-		},
-	];
+	if (!a || !isMappableToBuckets.value) return [];
+	const phases: PlayerPhaseId[] = ["from"];
+	if (a.hasWhere) phases.push("where");
+	phases.push("groupby");
+	if (a.aggregates.length > 0) phases.push("aggregates");
+	if (a.hasHaving) phases.push("having");
+	phases.push("result");
+	return phases;
 });
 
-const orderComparisonRows = [
-	{ written: 1, clause: "SELECT", exec: 7, role: "Sceglie colonne e assegna alias" },
-	{ written: 2, clause: "FROM", exec: 1, role: "Apre la tabella sorgente" },
-	{ written: 3, clause: "JOIN", exec: 2, role: "Abbina le righe tra tabelle" },
-	{ written: 4, clause: "WHERE", exec: 3, role: "Filtra righe singole (prima dei bucket)" },
-	{ written: 5, clause: "GROUP BY", exec: 4, role: "Smista le righe nei bucket (+ Step 5 Aggregazioni)" },
-	{ written: 6, clause: "HAVING", exec: 6, role: "Filtra bucket interi dopo SUM/COUNT" },
-	{ written: 7, clause: "ORDER BY", exec: 8, role: "Ordina il risultato (vede gli alias SELECT)" },
-	{ written: 8, clause: "LIMIT / OFFSET", exec: 9, role: "Taglia il numero finale di righe" },
-];
+const activePhaseIndex = computed(() =>
+	activePlayerPhases.value.indexOf(activePhase.value),
+);
 
-const isSectionVisible = (stages: PipelineStageId[]): boolean => {
-	if (!focusedStage.value) return true;
-	return stages.includes(focusedStage.value);
+const canStepPrev = computed(
+	() =>
+		isMappableToBuckets.value &&
+		activePlayerPhases.value.length > 0 &&
+		(!isPlayerActive.value || activePhaseIndex.value > 0),
+);
+
+const canStepNext = computed(
+	() =>
+		isMappableToBuckets.value &&
+		activePlayerPhases.value.length > 0 &&
+		(!isPlayerActive.value ||
+			activePhaseIndex.value < activePlayerPhases.value.length - 1),
+);
+
+// --- NODI BARRA PIPELINE & CHIP CLAUSOLE SQL AST ---
+const pipelineNodes = computed(() =>
+	buildPipelineNodes({
+		analysis: props.groupByAnalysis,
+		pipelineError: pipelineError.value,
+		hasValidResult: isMappableToBuckets.value,
+		fromCount: labeledRows.value.allRows.length,
+		postWhereCount: labeledRows.value.passedRows.length,
+		excludedWhereCount: labeledRows.value.excludedRows.length,
+		bucketCount: buckets.value.length,
+		acceptedBucketsCount: acceptedBucketsCount.value,
+		rejectedBucketsCount: rejectedBucketsCount.value,
+		finalCount: props.queryResult.length,
+	}),
+);
+
+const astClauseChips = computed(() =>
+	buildAstClauseChips({
+		analysis: props.groupByAnalysis,
+		queryMeta: props.queryMeta,
+		resultColumns: resultColumns.value,
+		lastSql: props.lastSql,
+	}),
+);
+
+const isNodeHighlighted = (stageId: PipelineStageId): boolean => {
+	if (!isPlayerActive.value) return false;
+	return mapStageToPlayerPhase(stageId) === activePhase.value;
 };
 
-const isSectionHighlighted = (stages: PipelineStageId[]): boolean => {
-	return Boolean(focusedStage.value && stages.includes(focusedStage.value));
+// --- RESET IMMEDIATO SU NUOVA ESECUZIONE / ERRORE / CAMBIO SFIDA ---
+const selectDefaultResultBucket = () => {
+	const firstMatch = resultRowBucketSignatures.value.find(
+		(sig): sig is string => Boolean(sig),
+	);
+	selectedBucketSig.value = firstMatch ?? null;
 };
 
-const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
-	switch (fn) {
-		case "COUNT":
-			return "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60";
-		case "SUM":
-			return "bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60";
-		case "AVG":
-			return "bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60";
-		case "MIN":
-		case "MAX":
-			return "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60";
+watch(
+	() => [props.executionId, props.lastSql, props.lastError],
+	() => {
+		isPlaying.value = false;
+		isPlayerActive.value = false;
+		hasFinishedPlayback.value = false;
+		stepDirection.value = "forward";
+		activePhase.value = activePlayerPhases.value[0] ?? "from";
+		hoveredBucketSig.value = null;
+		selectDefaultResultBucket();
+	},
+);
+
+watch(
+	resultRowBucketSignatures,
+	(sigs) => {
+		if (
+			selectedBucketSig.value &&
+			buckets.value.some((b) => b.signature === selectedBucketSig.value)
+		) {
+			return;
+		}
+		const firstMatch = sigs.find((sig): sig is string => Boolean(sig));
+		selectedBucketSig.value = firstMatch ?? null;
+	},
+	{ immediate: true },
+);
+
+// --- CONTROLLI PLAYER PASSO-PASSO ---
+const togglePlayAnimation = () => {
+	if (!isMappableToBuckets.value || activePlayerPhases.value.length === 0) return;
+
+	if (isPlaying.value) {
+		isPlaying.value = false;
+		return;
 	}
+
+	// Se non siamo ancora in modalità player o siamo già alla fine, riparti da Step 1 (FROM)
+	if (
+		!isPlayerActive.value ||
+		hasFinishedPlayback.value ||
+		activePhaseIndex.value >= activePlayerPhases.value.length - 1
+	) {
+		activePhase.value = activePlayerPhases.value[0] ?? "from";
+	}
+	stepDirection.value = "forward";
+	hasFinishedPlayback.value = false;
+	isPlayerActive.value = true;
+	isPlaying.value = true;
+};
+
+const handleStepPrev = () => {
+	if (!isMappableToBuckets.value || activePlayerPhases.value.length === 0) return;
+	isPlaying.value = false;
+	hasFinishedPlayback.value = false;
+	stepDirection.value = "back";
+
+	if (!isPlayerActive.value) {
+		isPlayerActive.value = true;
+		activePhase.value =
+			activePlayerPhases.value[
+				Math.max(0, activePlayerPhases.value.length - 2)
+			] ?? "from";
+		return;
+	}
+
+	const prevIdx = Math.max(0, activePhaseIndex.value - 1);
+	activePhase.value = activePlayerPhases.value[prevIdx] ?? "from";
+};
+
+const handleStepNext = () => {
+	if (!isMappableToBuckets.value || activePlayerPhases.value.length === 0) return;
+	isPlaying.value = false;
+	stepDirection.value = "forward";
+
+	if (!isPlayerActive.value) {
+		isPlayerActive.value = true;
+		activePhase.value = activePlayerPhases.value[0] ?? "from";
+		return;
+	}
+
+	const nextIdx = Math.min(
+		activePlayerPhases.value.length - 1,
+		activePhaseIndex.value + 1,
+	);
+	activePhase.value = activePlayerPhases.value[nextIdx] ?? "result";
+	hasFinishedPlayback.value = nextIdx === activePlayerPhases.value.length - 1;
+};
+
+const jumpToPipelineStage = (stageId: PipelineStageId, active: boolean) => {
+	if (!active || !isMappableToBuckets.value) return;
+	const targetPhase = mapStageToPlayerPhase(stageId);
+	if (!activePlayerPhases.value.includes(targetPhase)) return;
+
+	// Se clicca la fase già selezionata in pausa, torna alla vista completa
+	if (isPlayerActive.value && !isPlaying.value && activePhase.value === targetPhase) {
+		exitPlayerMode();
+		return;
+	}
+
+	const currentIdx = activePhaseIndex.value;
+	const targetIdx = activePlayerPhases.value.indexOf(targetPhase);
+	isPlaying.value = false;
+	stepDirection.value =
+		isPlayerActive.value && targetIdx < currentIdx ? "back" : "forward";
+	hasFinishedPlayback.value =
+		targetIdx === activePlayerPhases.value.length - 1;
+	isPlayerActive.value = true;
+	activePhase.value = targetPhase;
+};
+
+const exitPlayerMode = () => {
+	isPlaying.value = false;
+	isPlayerActive.value = false;
+	hasFinishedPlayback.value = false;
+};
+
+const handlePhaseDone = (donePhase: PlayerPhaseId) => {
+	if (!isPlaying.value || donePhase !== activePhase.value) return;
+	const idx = activePlayerPhases.value.indexOf(donePhase);
+	if (idx < 0 || idx >= activePlayerPhases.value.length - 1) {
+		isPlaying.value = false;
+		hasFinishedPlayback.value = true;
+		return;
+	}
+	stepDirection.value = "forward";
+	activePhase.value = activePlayerPhases.value[idx + 1]!;
+};
+
+const handleSelectBucket = (sig: string) => {
+	selectedBucketSig.value = sig;
 };
 </script>
 
 <template>
 	<div
-		class="flex-1 flex flex-col overflow-y-auto p-4 md:p-5 gap-4 bg-gray-50 dark:bg-gray-950"
+		class="flex-1 flex flex-col overflow-y-auto p-3.5 md:p-4 gap-3.5 bg-gray-50 dark:bg-gray-950"
 	>
-		<!-- 1. BARRA INTERATTIVA DELLA PIPELINE DI ESECUZIONE (9 FASI REALI) -->
+		<!-- 1. BARRA PIPELINE COMPATTA (flex-wrap, nessun taglio) + CONTROLLI ANIMAZIONE + CLAUSOLE AST -->
 		<div
 			class="shrink-0 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
 		>
 			<div
-				class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap"
+				class="px-3.5 py-2 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap"
 			>
-				<div class="flex items-center gap-2">
-					<Layers :size="15" class="text-emerald-500 shrink-0" />
+				<div class="flex items-center gap-2 flex-wrap">
+					<Layers :size="14" class="text-emerald-500 shrink-0" />
 					<h3
-						class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200"
+						class="text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200"
 					>
-						Ordine Reale di Esecuzione PostgreSQL
+						Ordine Reale di Esecuzione
 					</h3>
 					<span
 						v-if="groupByAnalysis?.joinSummary"
@@ -682,110 +465,205 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 					>
 						{{ groupByAnalysis.joinSummary }}
 					</span>
+					<span
+						v-if="pipelineError"
+						class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-700"
+					>
+						{{ pipelineError.stageTitle }}
+					</span>
 				</div>
 
-				<div class="flex items-center gap-2">
-					<button
-						v-if="focusedStage"
-						@click="focusedStage = null"
-						class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900 transition-colors cursor-pointer"
-					>
-						<Eye :size="12" />
-						<span>Tutte le fasi</span>
-					</button>
+				<!-- Controlli Player + Confronto Ordine -->
+				<div class="flex items-center gap-1.5 flex-wrap">
+					<template v-if="isMappableToBuckets">
+						<button
+							type="button"
+							@click="togglePlayAnimation"
+							class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+							:class="
+								isPlaying
+									? 'bg-amber-500 hover:bg-amber-600 text-white'
+									: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs'
+							"
+							:title="
+								isPlaying
+									? 'Metti in pausa la sequenza'
+									: 'Anima passo-passo i dati reali della query'
+							"
+						>
+							<Pause v-if="isPlaying" :size="11" />
+							<RotateCcw
+								v-else-if="hasFinishedPlayback"
+								:size="11"
+							/>
+							<Play v-else :size="11" class="fill-current" />
+							<span>
+								{{
+									isPlaying
+										? "Pausa"
+										: hasFinishedPlayback
+											? "Rivedi"
+											: "Anima"
+								}}
+							</span>
+						</button>
+
+						<div
+							class="inline-flex items-center rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 overflow-hidden"
+						>
+							<button
+								type="button"
+								@click="handleStepPrev"
+								:disabled="!canStepPrev"
+								title="Passo precedente"
+								class="px-1.5 py-1 text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+							>
+								<ChevronLeft :size="13" />
+							</button>
+							<button
+								type="button"
+								@click="handleStepNext"
+								:disabled="!canStepNext"
+								title="Passo successivo"
+								class="px-1.5 py-1 border-l border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+							>
+								<ChevronRight :size="13" />
+							</button>
+						</div>
+
+						<button
+							v-if="isPlayerActive"
+							type="button"
+							@click="exitPlayerMode"
+							title="Torna alla vista panoramica completa"
+							class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+						>
+							<LayoutGrid :size="11" />
+							<span>Vista completa</span>
+						</button>
+					</template>
 
 					<button
+						type="button"
 						@click="showOrderComparison = !showOrderComparison"
-						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer"
+						class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer"
 						:class="
 							showOrderComparison
 								? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
 								: 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
 						"
 					>
-						<ArrowLeftRight :size="12" />
-						<span>Ordine scrittura vs esecuzione</span>
+						<ArrowLeftRight :size="11" />
+						<span class="hidden sm:inline">Scrittura vs esecuzione</span>
+						<span class="sm:hidden">Ordine</span>
 					</button>
 				</div>
 			</div>
 
-			<!-- Nodi 1..9 -->
-			<div class="p-3 overflow-x-auto">
-				<div class="flex items-center gap-1.5 min-w-max">
+			<!-- Nodi 1..9 in flex-wrap compatto (nessun overflow/taglio in split-screen) -->
+			<div class="px-3.5 py-2.5 space-y-2">
+				<div class="flex flex-wrap items-center gap-1.5">
 					<template v-for="(node, idx) in pipelineNodes" :key="node.id">
 						<button
 							type="button"
-							@click="toggleFocusStage(node.id, node.active)"
-							:disabled="!node.active"
+							@click="jumpToPipelineStage(node.id, node.active)"
+							:disabled="!node.active || Boolean(pipelineError)"
 							:title="
-								node.active
-									? `Clicca per attivare il focus su Step ${node.step} (${node.label})`
-									: `Clausola ${node.label} non usata in questa query`
+								node.blocked
+									? `Errore alla fase ${node.label}`
+									: node.active
+										? `Clicca per saltare a Step ${node.step} (${node.label})`
+										: `Clausola ${node.label} non presente in questa query`
 							"
-							class="group relative flex flex-col items-start px-2.5 py-1.5 rounded-lg border text-left transition-all"
+							class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-left transition-all"
 							:class="[
 								node.blocked
-									? 'bg-red-50 dark:bg-red-950/60 border-red-400 dark:border-red-600 text-red-700 dark:text-red-300 ring-2 ring-red-400/40 cursor-pointer'
-									: focusedStage === node.id
-										? 'bg-emerald-600 border-emerald-600 text-white shadow-sm cursor-pointer scale-[1.02]'
-										: node.active
+									? 'bg-red-50 dark:bg-red-950/60 border-red-400 dark:border-red-600 text-red-700 dark:text-red-300 ring-2 ring-red-400/40'
+									: isNodeHighlighted(node.id)
+										? 'bg-emerald-600 border-emerald-600 text-white shadow-xs cursor-pointer'
+										: node.active && !pipelineError
 											? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70 text-gray-800 dark:text-gray-100 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer'
 											: 'bg-gray-50/60 dark:bg-gray-900/50 border-gray-200/70 dark:border-gray-800 text-gray-400 dark:text-gray-600 opacity-50 cursor-default',
 							]"
 						>
-							<div class="flex items-center gap-1.5">
-								<span
-									class="inline-flex items-center justify-center w-4 h-4 rounded-full font-mono text-[10px] font-bold"
-									:class="
-										node.blocked
-											? 'bg-red-600 text-white'
-											: focusedStage === node.id
-												? 'bg-white text-emerald-700'
-												: node.active
-													? 'bg-emerald-600 text-white'
-													: 'bg-gray-200 dark:bg-gray-800 text-gray-500'
-									"
-								>
-									{{ node.step }}
-								</span>
-								<span class="font-mono text-[11px] font-bold whitespace-nowrap">
-									{{ node.label }}
-								</span>
-							</div>
 							<span
-								class="mt-0.5 font-mono text-[10px] whitespace-nowrap"
+								class="inline-flex items-center justify-center w-4 h-4 rounded-full font-mono text-[10px] font-bold shrink-0"
+								:class="
+									node.blocked
+										? 'bg-red-600 text-white'
+										: isNodeHighlighted(node.id)
+											? 'bg-white text-emerald-700'
+											: node.active && !pipelineError
+												? 'bg-emerald-600 text-white'
+												: 'bg-gray-200 dark:bg-gray-800 text-gray-500'
+								"
+							>
+								{{ node.step }}
+							</span>
+							<span class="font-mono text-[10px] font-bold whitespace-nowrap">
+								{{ node.label }}
+							</span>
+							<span
+								v-if="node.active || node.blocked"
+								class="font-mono text-[10px] whitespace-nowrap"
 								:class="
 									node.blocked
 										? 'text-red-600 dark:text-red-300 font-bold'
-										: focusedStage === node.id
+										: isNodeHighlighted(node.id)
 											? 'text-emerald-100'
-											: node.active
-												? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-												: 'text-gray-400 dark:text-gray-600'
+											: 'text-emerald-700 dark:text-emerald-400 font-semibold'
 								"
 							>
-								{{ node.counter }}
+								· {{ node.counter }}
 							</span>
 						</button>
 
 						<ArrowRight
 							v-if="idx < pipelineNodes.length - 1"
-							:size="12"
-							class="shrink-0"
+							:size="11"
+							class="shrink-0 text-gray-300 dark:text-gray-700"
 							:class="
-								node.active
+								node.active && !pipelineError
 									? 'text-emerald-400 dark:text-emerald-600'
-									: 'text-gray-300 dark:text-gray-700'
+									: ''
 							"
 						/>
 					</template>
 				</div>
-				<p
-					v-if="groupByAnalysis && !lastError"
-					class="mt-2 text-[11px] text-gray-500 dark:text-gray-400"
+
+				<!-- Riepilogo compatto clausole SQL AST (ordine scritto + badge ①②③… esecuzione reale) -->
+				<div
+					v-if="astClauseChips.length > 0"
+					class="pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center gap-1.5 flex-wrap"
 				>
-					Clicca una fase attiva nella barra per metterla in evidenza (Spotlight) qui sotto.
-				</p>
+					<span
+						class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mr-0.5 shrink-0"
+					>
+						Clausole SQL:
+					</span>
+					<button
+						v-for="chip in astClauseChips"
+						:key="chip.id"
+						type="button"
+						:disabled="Boolean(pipelineError)"
+						@click="jumpToPipelineStage(chip.stageId, chip.active)"
+						class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] transition-all max-w-full"
+						:class="[
+							pipelineError?.blockedStage === chip.stageId
+								? 'bg-red-50 dark:bg-red-950/60 border-red-400 dark:border-red-600 text-red-700 dark:text-red-300 font-bold'
+								: isNodeHighlighted(chip.stageId)
+									? 'bg-emerald-600 border-emerald-600 text-white font-semibold cursor-pointer'
+									: 'bg-gray-50 dark:bg-gray-950/70 border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer',
+						]"
+						:title="`Clausola ${chip.clause} — eseguita allo Step ${chip.execStep}`"
+					>
+						<span class="font-bold opacity-90">{{ chip.badge }}</span>
+						<span class="font-bold shrink-0">{{ chip.clause }}</span>
+						<span class="truncate max-w-[140px] opacity-80">{{
+							chip.summary
+						}}</span>
+					</button>
+				</div>
 			</div>
 
 			<!-- Confronto Rapido: Ordine di Scrittura vs Ordine di Esecuzione -->
@@ -794,12 +672,11 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 				class="px-4 py-3 border-t border-amber-200/70 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 space-y-2"
 			>
 				<div class="flex items-center justify-between gap-2">
-					<p
-						class="text-xs font-semibold text-amber-800 dark:text-amber-200"
-					>
-						Confronto rapido: scrivi <code class="font-mono">SELECT</code> per 1ª, ma PostgreSQL la esegue per 7ª!
+					<p class="text-xs font-semibold text-amber-800 dark:text-amber-200">
+						Confronto rapido: scrivi <code class="font-mono">SELECT</code> per 1ª, ma PostgreSQL la esegue per 7ª.
 					</p>
 					<button
+						type="button"
 						@click="showOrderComparison = false"
 						class="text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-200 cursor-pointer"
 						title="Chiudi confronto"
@@ -810,7 +687,7 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
 					<div
-						v-for="item in orderComparisonRows"
+						v-for="item in ORDER_COMPARISON_ROWS"
 						:key="item.clause"
 						class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-amber-200/60 dark:border-amber-800/40 text-[11px]"
 					>
@@ -846,9 +723,14 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 			</div>
 		</div>
 
-		<!-- 2. CALLOUT VISIVO SPECIFICO PER ERRORE SQLSTATE 42803 -->
+		<!-- 2. HINT ESECUZIONE (solo se la query nell'editor è stata modificata dopo l'ultimo run) -->
+		<div v-if="!pipelineError && isQueryDirty" class="shrink-0">
+			<slot name="hint" />
+		</div>
+
+		<!-- 3. CASO A: ERRORE REALE POSTGRESQL / SINTASSI (nessuna animazione di successo) -->
 		<div
-			v-if="error42803Info && lastError"
+			v-if="pipelineError"
 			class="shrink-0 rounded-xl border-2 border-red-300 dark:border-red-800 bg-red-50/90 dark:bg-red-950/45 p-4 space-y-2.5 shadow-xs"
 		>
 			<div class="flex items-center justify-between gap-2 flex-wrap">
@@ -858,115 +740,113 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 						class="text-red-600 dark:text-red-400 shrink-0"
 					/>
 					<h4 class="text-xs font-bold text-red-800 dark:text-red-200">
-						{{ error42803Info.headline }}
+						{{ pipelineError.headline }}
 					</h4>
 				</div>
 				<div class="flex items-center gap-1.5">
 					<span
 						class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-red-600 text-white"
 					>
-						{{ error42803Info.stageTitle }}
+						{{ pipelineError.stageTitle }}
 					</span>
 					<span
+						v-if="pipelineError.sqlState"
 						class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-700"
 					>
-						SQLSTATE 42803
+						SQLSTATE {{ pipelineError.sqlState }}
 					</span>
 				</div>
 			</div>
 
-			<p
-				class="text-xs text-red-900 dark:text-red-100 leading-relaxed"
-			>
-				{{ lastError.friendlyExplanation || error42803Info.tip }}
+			<p class="text-xs text-red-900 dark:text-red-100 leading-relaxed">
+				{{ pipelineError.tip }}
 			</p>
 
 			<div
-				class="px-3 py-2 rounded-lg bg-white/80 dark:bg-gray-950/60 border border-red-200 dark:border-red-900/60 font-mono text-[11px] text-red-700 dark:text-red-300"
+				class="px-3 py-2 rounded-lg bg-white/85 dark:bg-gray-950/70 border border-red-200 dark:border-red-900/60 font-mono text-[11px] text-red-700 dark:text-red-300 space-y-1"
 			>
-				{{ lastError.message }}
+				<div>{{ pipelineError.rawMessage }}</div>
+				<div v-if="pipelineError.detail" class="opacity-80 text-[10px]">
+					{{ pipelineError.detail }}
+				</div>
 			</div>
 		</div>
 
-		<!-- 3. SLOT HINT / ERRORI GENERICI -->
-		<div v-if="!error42803Info" class="shrink-0">
-			<slot name="hint" />
-		</div>
-
-		<!-- 4. STATO QUANDO LA QUERY NON HA GROUP BY / AGGREGAZIONI -->
-		<div
-			v-if="!groupByAnalysis && !lastError"
-			class="shrink-0 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 text-center space-y-2.5"
-		>
+		<!-- 4. CASO C: QUERY VALIDA NON MAPPABILE AI BUCKET -->
+		<template v-else-if="!isMappableToBuckets">
 			<div
-				class="w-10 h-10 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"
+				class="shrink-0 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
 			>
-				<Sparkles :size="18" />
-			</div>
-			<h4 class="text-sm font-bold text-gray-800 dark:text-gray-100">
-				Aggiungi <code class="font-mono">GROUP BY</code> o una funzione di aggregazione per vedere i bucket
-			</h4>
-			<p class="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-				Questa query è una semplice lettura riga per riga ({{ queryResult.length }} righe restituite).
-				Prova a raggruppare con <code class="font-mono text-emerald-600 dark:text-emerald-400">GROUP BY categoria</code>
-				o a calcolare <code class="font-mono text-emerald-600 dark:text-emerald-400">COUNT(*)</code> /
-				<code class="font-mono text-emerald-600 dark:text-emerald-400">SUM(importo)</code>.
-			</p>
-		</div>
+				<div class="flex items-start gap-3">
+					<div
+						class="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"
+					>
+						<Sparkles :size="16" />
+					</div>
+					<div class="space-y-1">
+						<h4 class="text-xs font-bold text-gray-800 dark:text-gray-100">
+							{{ unmappableReason.title }}
+						</h4>
+						<p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+							{{ unmappableReason.body }}
+						</p>
+					</div>
+				</div>
 
-		<!-- 5. CONTENUTO PIPELINE ATTIVA -->
-		<template v-if="groupByAnalysis && !lastError">
-			<!-- SEZIONE FASI 1-2 (visibile in Spotlight su FROM / JOIN) -->
+				<button
+					type="button"
+					@click="emit('switch-panel', unmappableReason.targetPanel)"
+					class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shrink-0 cursor-pointer"
+				>
+					<span>{{ unmappableReason.targetLabel }}</span>
+					<ArrowUpRight :size="13" />
+				</button>
+			</div>
+
+			<!-- Tabella reale restituita da PGlite anche per query non a bucket -->
 			<div
-				v-if="focusedStage === 'from' || focusedStage === 'join'"
-				class="shrink-0 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
+				v-if="queryResult.length > 0"
+				class="shrink-0 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
 			>
 				<div
-					class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-emerald-50/70 dark:bg-emerald-950/35 flex items-center justify-between gap-2 flex-wrap"
+					class="px-4 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60 flex items-center justify-between gap-2"
 				>
-					<div class="flex items-center gap-2">
-						<Database :size="14" class="text-emerald-600 dark:text-emerald-400" />
-						<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-							{{
-								focusedStage === "join"
-									? `Step 2 · Risultato JOIN (${groupByAnalysis.joinSummary})`
-									: `Step 1 · Tabella sorgente (${groupByAnalysis.fromTable})`
-							}}
-						</span>
-					</div>
+					<span
+						class="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200"
+					>
+						<Table :size="13" class="text-emerald-500" />
+						<span>Risultato reale PGlite</span>
+					</span>
 					<span
 						class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 					>
-						{{ preWhereRows.length }} righe in ingresso
+						{{ queryResult.length }}
+						{{ queryResult.length === 1 ? "riga" : "righe" }}
 					</span>
 				</div>
 				<div class="overflow-x-auto">
-					<table
-						class="w-full text-left border-collapse font-mono text-[11px]"
-					>
+					<table class="w-full text-left border-collapse font-mono text-xs">
 						<thead>
 							<tr
-								class="border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950/60"
+								class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
 							>
 								<th
-									v-for="col in previewRowColumns"
+									v-for="col in resultColumns"
 									:key="col"
-									class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+									class="px-3 py-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
 								>
 									{{ col }}
 								</th>
 							</tr>
 						</thead>
-						<tbody
-							class="divide-y divide-gray-100 dark:divide-gray-800/70"
-						>
+						<tbody class="divide-y divide-gray-100 dark:divide-gray-800/70">
 							<tr
-								v-for="(row, rIdx) in preWhereRows"
+								v-for="(row, rIdx) in queryResult"
 								:key="rIdx"
-								class="text-gray-700 dark:text-gray-300"
+								class="text-gray-800 dark:text-gray-200"
 							>
 								<td
-									v-for="col in previewRowColumns"
+									v-for="col in resultColumns"
 									:key="col"
 									class="px-3 py-1.5 whitespace-nowrap"
 								>
@@ -983,415 +863,366 @@ const getAggregatePillClass = (fn: GroupByAggregateInfo["fn"]) => {
 					</table>
 				</div>
 			</div>
+		</template>
 
-			<!-- SEZIONE FASE 3: WHERE (FILTRO RIGHE SINGOLE) -->
-			<div
-				v-if="groupByAnalysis.hasWhere && isSectionVisible(['where'])"
-				class="shrink-0 rounded-xl border bg-white dark:bg-gray-900 shadow-xs overflow-hidden transition-all"
-				:class="
-					isSectionHighlighted(['where'])
-						? 'border-2 border-emerald-400 dark:border-emerald-600'
-						: 'border-gray-200 dark:border-gray-800'
-				"
-			>
+		<!-- 5. PIPELINE MAPPABILE ATTIVA: RISULTATO PRIMA DI TUTTO + PLAYER / PANORAMICA -->
+		<template v-else-if="groupByAnalysis">
+			<!-- 5A. RISULTATO QUERY (SELECT) + LINEAGE IMMEDIATO (sempre visibile in cima) -->
+			<GroupByResultCard
+				:query-result="queryResult"
+				:result-columns="resultColumns"
+				:result-row-bucket-signatures="resultRowBucketSignatures"
+				:analysis="groupByAnalysis"
+				:selected-bucket-sig="selectedBucketSig"
+				:hovered-bucket-sig="hoveredBucketSig"
+				:lineage="selectedLineage"
+				:having-rejected-buckets="havingRejectedBuckets"
+				:mini-columns="bucketMiniColumns"
+				:highlighted="isPlayerActive && activePhase === 'result'"
+				@select-bucket="handleSelectBucket"
+				@hover-bucket="hoveredBucketSig = $event"
+			/>
+
+			<!-- 5B. MODALITÀ PLAYER ANIMATO PASSO-PASSO (FLIP GPU + SCANSIONE WHERE + AGG + HAVING) -->
+			<GroupByStepPlayer
+				v-if="isPlayerActive"
+				:active-phase="activePhase"
+				:is-playing="isPlaying"
+				:direction="stepDirection"
+				:analysis="groupByAnalysis"
+				:all-rows="labeledRows.allRows"
+				:passed-rows="labeledRows.passedRows"
+				:excluded-rows="labeledRows.excludedRows"
+				:buckets="buckets"
+				:preview-columns="previewRowColumns"
+				:mini-columns="bucketMiniColumns"
+				:query-result-count="queryResult.length"
+				:execution-id="executionId"
+				:reduced-motion="prefersReducedMotion"
+				:selected-bucket-sig="selectedBucketSig"
+				@phase-done="handlePhaseDone"
+				@select-bucket="handleSelectBucket"
+			/>
+
+			<!-- 5C. VISTA PANORAMICA DEFAULT: BUCKET GROUP BY + DETTAGLIO WHERE -->
+			<template v-else>
+				<!-- GRIGLIA BUCKET GROUP BY + AGGREGAZIONI + HAVING -->
 				<div
-					class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between gap-2 flex-wrap"
+					class="shrink-0 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
 				>
-					<div class="flex items-center gap-2 flex-wrap">
-						<Filter :size="14" class="text-amber-600 dark:text-amber-400 shrink-0" />
-						<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-							Step 3 · <code class="font-mono">WHERE</code> — Filtro Righe Singole (prima dei bucket)
-						</span>
-						<span
-							v-if="groupByAnalysis.whereSummary"
-							class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/60"
-						>
-							{{ groupByAnalysis.whereSummary }}
-						</span>
-					</div>
-
-					<div class="flex items-center gap-1.5 font-mono text-[10px]">
-						<span
-							class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-semibold"
-						>
-							{{ postWhereRows.length }} entrano nei bucket
-						</span>
-						<span
-							v-if="excludedWhereRows.length > 0"
-							class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
-						>
-							{{ excludedWhereRows.length }} scartate subito
-						</span>
-					</div>
-				</div>
-
-				<div class="overflow-x-auto">
-					<table
-						class="w-full text-left border-collapse font-mono text-[11px]"
+					<div
+						class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/50 flex items-center justify-between gap-2 flex-wrap"
 					>
-						<thead>
-							<tr
-								class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
+						<div class="flex items-center gap-2 flex-wrap">
+							<Calculator
+								:size="14"
+								class="text-emerald-600 dark:text-emerald-400 shrink-0"
+							/>
+							<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
+								Step 4–6 · Bucket
+								<code class="font-mono">{{
+									groupByAnalysis.groupByColumns.length > 0
+										? `GROUP BY ${groupByAnalysis.groupByColumns.join(", ")}`
+										: "Tutta la tabella"
+								}}</code>
+							</span>
+							<span
+								v-if="groupByAnalysis.hasHaving && groupByAnalysis.havingSummary"
+								class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60"
 							>
-								<th
-									class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
-								>
-									Esito WHERE
-								</th>
-								<th
-									v-for="col in previewRowColumns"
-									:key="col"
-									class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
-								>
-									{{ col }}
-								</th>
-							</tr>
-						</thead>
-						<tbody
-							class="divide-y divide-gray-100 dark:divide-gray-800/70"
+								HAVING {{ groupByAnalysis.havingSummary }}
+							</span>
+						</div>
+
+						<div class="flex items-center gap-1.5 font-mono text-[10px]">
+							<span
+								class="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold"
+							>
+								{{ buckets.length }} bucket
+							</span>
+							<span
+								v-if="groupByAnalysis.hasHaving && rejectedBucketsCount > 0"
+								class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
+							>
+								{{ rejectedBucketsCount }} esclusi da HAVING
+							</span>
+						</div>
+					</div>
+
+					<div class="p-3.5">
+						<p
+							v-if="buckets.length === 0"
+							class="text-xs text-gray-500 dark:text-gray-400 text-center py-4"
 						>
-							<tr
-								v-for="(item, idx) in whereStageItems"
-								:key="idx"
-								:class="
-									item.excluded
-										? 'bg-red-50/60 dark:bg-red-950/30 text-red-600/80 dark:text-red-400/80 line-through opacity-70'
-										: 'text-gray-800 dark:text-gray-200'
-								"
+							Nessuna riga è sopravvissuta a
+							<code class="font-mono">WHERE</code>: nessun bucket creato.
+						</p>
+
+						<div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+							<div
+								v-for="bucket in buckets"
+								:key="bucket.signature"
+								@mouseenter="hoveredBucketSig = bucket.signature"
+								@mouseleave="hoveredBucketSig = null"
+								@click="handleSelectBucket(bucket.signature)"
+								class="rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all cursor-pointer"
+								:class="[
+									bucket.havingStatus === 'rejected'
+										? activeBucketSig === bucket.signature
+											? 'border-dashed border-2 border-red-500 dark:border-red-500 bg-red-50/70 dark:bg-red-950/35 ring-2 ring-red-400/30'
+											: 'border-dashed border-2 border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20 opacity-65 hover:opacity-95'
+										: activeBucketSig === bucket.signature
+											? 'border-emerald-500 dark:border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/35 ring-2 ring-emerald-500/30 shadow-xs'
+											: activeBucketSig && activeBucketSig !== bucket.signature
+												? 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 opacity-65 hover:opacity-95'
+												: 'border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/50 hover:border-emerald-400 dark:hover:border-emerald-600',
+								]"
 							>
-								<td class="px-3 py-1.5 whitespace-nowrap no-underline">
+								<div class="flex items-start justify-between gap-2 flex-wrap">
+									<div class="space-y-0.5 min-w-0">
+										<div
+											class="font-mono text-xs font-bold text-gray-900 dark:text-gray-100 break-words"
+										>
+											{{ bucket.title }}
+										</div>
+										<div
+											class="font-mono text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-2 flex-wrap"
+										>
+											<span>
+												{{ bucket.rows.length }}
+												{{
+													bucket.rows.length === 1
+														? "riga nel bucket"
+														: "righe nel bucket"
+												}}
+											</span>
+											<span
+												v-if="bucket.excludedSameGroupRows.length > 0"
+												class="text-red-600 dark:text-red-400 font-semibold"
+											>
+												({{ bucket.excludedSameGroupRows.length }}
+												{{
+													bucket.excludedSameGroupRows.length === 1
+														? "esclusa da WHERE"
+														: "escluse da WHERE"
+												}})
+											</span>
+										</div>
+									</div>
+
 									<span
-										v-if="item.excluded"
-										class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 no-underline"
-									>
-										<XCircle :size="11" />
-										Scartata
-									</span>
-									<span
-										v-else
-										class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
+										v-if="bucket.havingStatus === 'accepted'"
+										class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0"
 									>
 										<CheckCircle2 :size="11" />
-										Passa
+										Ammesso
 									</span>
-								</td>
-								<td
-									v-for="col in previewRowColumns"
-									:key="col"
-									class="px-3 py-1.5 whitespace-nowrap"
-								>
 									<span
-										v-if="
-											item.row[col] === null ||
-											item.row[col] === undefined
-										"
-										class="px-1.5 py-0.5 rounded text-[10px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+										v-else-if="bucket.havingStatus === 'rejected'"
+										class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-800 shrink-0"
 									>
-										NULL
+										<XCircle :size="11" />
+										Scartato
 									</span>
-									<span v-else>{{ formatCellValue(item.row[col]) }}</span>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-			</div>
-
-			<!-- SEZIONE FASI 4-6: GRIGLIA BUCKET GROUP BY + AGGREGAZIONI + HAVING -->
-			<div
-				v-if="isSectionVisible(['groupby', 'aggregates', 'having'])"
-				class="shrink-0 rounded-xl border bg-white dark:bg-gray-900 shadow-xs overflow-hidden transition-all"
-				:class="
-					isSectionHighlighted(['groupby', 'aggregates', 'having'])
-						? 'border-2 border-emerald-400 dark:border-emerald-600'
-						: 'border-gray-200 dark:border-gray-800'
-				"
-			>
-				<div
-					class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between gap-2 flex-wrap"
-				>
-					<div class="flex items-center gap-2 flex-wrap">
-						<Calculator :size="14" class="text-emerald-600 dark:text-emerald-400 shrink-0" />
-						<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-							Step 4–6 · Bucket
-							<code class="font-mono">{{
-								groupByAnalysis.groupByColumns.length > 0
-									? `GROUP BY ${groupByAnalysis.groupByColumns.join(", ")}`
-									: "Tutta la tabella"
-							}}</code>
-						</span>
-						<span
-							v-if="groupByAnalysis.hasHaving && groupByAnalysis.havingSummary"
-							class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60"
-						>
-							HAVING {{ groupByAnalysis.havingSummary }}
-						</span>
-					</div>
-
-					<div class="flex items-center gap-1.5 font-mono text-[10px]">
-						<span
-							class="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold"
-						>
-							{{ buckets.length }} bucket formati
-						</span>
-						<span
-							v-if="groupByAnalysis.hasHaving && rejectedBucketsCount > 0"
-							class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
-						>
-							{{ rejectedBucketsCount }} scartati da HAVING
-						</span>
-					</div>
-				</div>
-
-				<div class="p-4 space-y-3">
-					<p
-						v-if="buckets.length === 0"
-						class="text-xs text-gray-500 dark:text-gray-400 text-center py-4"
-					>
-						Nessuna riga è sopravvissuta a <code class="font-mono">WHERE</code>: nessun bucket creato.
-					</p>
-
-					<div
-						v-else
-						class="grid grid-cols-1 md:grid-cols-2 gap-3"
-					>
-						<div
-							v-for="bucket in buckets"
-							:key="bucket.signature"
-							@mouseenter="hoveredBucketSig = bucket.signature"
-							@mouseleave="hoveredBucketSig = null"
-							@click="togglePinBucket(bucket.signature)"
-							class="rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all cursor-pointer"
-							:class="[
-								bucket.havingStatus === 'rejected'
-									? 'border-dashed border-2 border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20 opacity-65 hover:opacity-90'
-									: activeBucketSig === bucket.signature
-										? 'border-emerald-500 dark:border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/35 ring-2 ring-emerald-500/30 shadow-sm'
-										: activeBucketSig && activeBucketSig !== bucket.signature
-											? 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 opacity-55'
-											: 'border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/50 hover:border-emerald-400 dark:hover:border-emerald-600',
-							]"
-						>
-							<!-- Intestazione Bucket -->
-							<div class="flex items-start justify-between gap-2 flex-wrap">
-								<div class="space-y-0.5 min-w-0">
-									<div
-										class="font-mono text-xs font-bold text-gray-900 dark:text-gray-100 break-words"
-									>
-										{{ bucket.title }}
-									</div>
-									<div
-										class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
-									>
-										{{ bucket.rows.length }}
-										{{ bucket.rows.length === 1 ? "riga nel bucket" : "righe nel bucket" }}
-									</div>
 								</div>
 
-								<span
-									v-if="bucket.havingStatus === 'accepted'"
-									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0"
+								<!-- Mini-righe reali dentro il bucket -->
+								<div
+									class="rounded-lg border border-gray-200/80 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-x-auto"
 								>
-									<CheckCircle2 :size="11" />
-									Ammesso
-								</span>
-								<span
-									v-else-if="bucket.havingStatus === 'rejected'"
-									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-800 shrink-0"
-								>
-									<XCircle :size="11" />
-									Scartato da HAVING
-								</span>
-							</div>
-
-							<!-- Mini-righe raggruppate nel bucket -->
-							<div
-								class="rounded-lg border border-gray-200/80 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-x-auto"
-							>
-								<table
-									class="w-full text-left border-collapse font-mono text-[10px]"
-								>
-									<thead>
-										<tr
-											class="border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
-										>
-											<th
-												v-for="col in bucketMiniColumns"
-												:key="col"
-												class="px-2 py-1 text-[9px] font-semibold text-gray-400 dark:text-gray-500 whitespace-nowrap"
-											>
-												{{ col }}
-											</th>
-										</tr>
-									</thead>
-									<tbody
-										class="divide-y divide-gray-100 dark:divide-gray-800/60"
+									<table
+										v-if="bucket.rows.length > 0"
+										class="w-full text-left border-collapse font-mono text-[10px]"
 									>
-										<tr
-											v-for="(row, rIdx) in bucket.rows"
-											:key="rIdx"
-											class="text-gray-700 dark:text-gray-300"
-										>
-											<td
-												v-for="col in bucketMiniColumns"
-												:key="col"
-												class="px-2 py-1 whitespace-nowrap"
+										<thead>
+											<tr
+												class="border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
 											>
-												<span
-													v-if="
-														row[col] === null ||
-														row[col] === undefined
-													"
-													class="px-1 py-0.2 rounded text-[9px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+												<th
+													v-for="col in bucketMiniColumns"
+													:key="col"
+													class="px-2 py-1 text-[9px] font-semibold text-gray-400 dark:text-gray-500 whitespace-nowrap"
 												>
-													NULL
-												</span>
-												<span v-else>{{ formatCellValue(row[col]) }}</span>
-											</td>
-										</tr>
-									</tbody>
-								</table>
-							</div>
+													{{ col }}
+												</th>
+											</tr>
+										</thead>
+										<tbody
+											class="divide-y divide-gray-100 dark:divide-gray-800/60"
+										>
+											<tr
+												v-for="item in bucket.rows"
+												:key="item.rowKey"
+												class="text-gray-700 dark:text-gray-300"
+											>
+												<td
+													v-for="col in bucketMiniColumns"
+													:key="col"
+													class="px-2 py-1 whitespace-nowrap"
+												>
+													<span
+														v-if="
+															item.row[col] === null ||
+															item.row[col] === undefined
+														"
+														class="px-1 py-0.2 rounded text-[9px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+													>
+														NULL
+													</span>
+													<span v-else>{{
+														formatCellValue(item.row[col])
+													}}</span>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+									<p
+										v-else
+										class="px-2.5 py-2 text-center font-mono text-[10px] text-gray-400 dark:text-gray-500"
+									>
+										0 righe nel gruppo globale
+									</p>
+								</div>
 
-							<!-- Pill Funzioni Aggregate calcolate sul bucket (Step 5) -->
-							<div
-								v-if="bucket.aggregates.length > 0"
-								class="flex flex-wrap gap-1.5 pt-1 border-t border-gray-200/70 dark:border-gray-800/70"
-							>
-								<span
-									v-for="(pill, pIdx) in bucket.aggregates"
-									:key="pIdx"
-									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold"
-									:class="getAggregatePillClass(pill.fn)"
+								<!-- Pill aggregazioni reali calcolate (Step 5) -->
+								<div
+									v-if="bucket.aggregates.length > 0"
+									class="flex flex-wrap gap-1.5 pt-1 border-t border-gray-200/70 dark:border-gray-800/70"
 								>
-									<span class="opacity-80">{{ pill.label }}</span>
-									<span class="opacity-60">=</span>
-									<span class="font-bold">{{ pill.valueText }}</span>
-								</span>
+									<span
+										v-for="(pill, pIdx) in bucket.aggregates"
+										:key="pIdx"
+										class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold"
+										:class="getAggregatePillClass(pill.fn)"
+									>
+										<span class="opacity-80">{{ pill.label }}</span>
+										<span class="opacity-60">=</span>
+										<span class="font-bold">{{ pill.valueText }}</span>
+									</span>
+								</div>
 							</div>
 						</div>
 					</div>
 				</div>
-			</div>
 
-			<!-- SEZIONE FASI 7-9: RISULTATO FINALE (SELECT / ORDER BY / LIMIT) -->
-			<div
-				v-if="isSectionVisible(['select', 'orderby', 'limit'])"
-				class="shrink-0 rounded-xl border bg-white dark:bg-gray-900 shadow-xs overflow-hidden transition-all"
-				:class="
-					isSectionHighlighted(['select', 'orderby', 'limit'])
-						? 'border-2 border-emerald-400 dark:border-emerald-600'
-						: 'border-gray-200 dark:border-gray-800'
-				"
-			>
+				<!-- SEZIONE STEP 3: WHERE (sincronizzata con il gruppo selezionato) -->
 				<div
-					class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900 flex items-center justify-between gap-2 flex-wrap"
+					v-if="groupByAnalysis.hasWhere"
+					class="shrink-0 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs overflow-hidden"
 				>
-					<div class="flex items-center gap-2 flex-wrap">
-						<Table :size="14" class="text-emerald-500 shrink-0" />
-						<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-							Step 7–9 · Risultato Finale (<code class="font-mono">SELECT</code>)
-						</span>
-						<span
-							v-if="groupByAnalysis.hasDistinct"
-							class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300"
-						>
-							DISTINCT
-						</span>
-						<span
-							v-if="groupByAnalysis.hasOrderBy"
-							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300"
-						>
-							<ArrowUpDown :size="10" />
-							Ordinato
-						</span>
-						<span
-							v-if="groupByAnalysis.hasLimit"
-							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300"
-						>
-							<Scissors :size="10" />
-							Limitato
-						</span>
+					<div
+						class="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-amber-50/50 dark:bg-amber-950/20 flex items-center justify-between gap-2 flex-wrap"
+					>
+						<div class="flex items-center gap-2 flex-wrap">
+							<Filter
+								:size="14"
+								class="text-amber-600 dark:text-amber-400 shrink-0"
+							/>
+							<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
+								Step 3 · <code class="font-mono">WHERE</code> — Filtro Righe Singole
+							</span>
+							<span
+								v-if="groupByAnalysis.whereSummary"
+								class="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/60"
+							>
+								{{ groupByAnalysis.whereSummary }}
+							</span>
+						</div>
+
+						<div class="flex items-center gap-1.5 font-mono text-[10px]">
+							<span
+								class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-semibold"
+							>
+								{{ labeledRows.passedRows.length }} passano
+							</span>
+							<span
+								v-if="labeledRows.excludedRows.length > 0"
+								class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
+							>
+								{{ labeledRows.excludedRows.length }} scartate
+							</span>
+						</div>
 					</div>
 
-					<span
-						class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
-					>
-						{{ queryResult.length }}
-						{{ queryResult.length === 1 ? "riga finale" : "righe finali" }}
-					</span>
-				</div>
-
-				<div v-if="queryResult.length === 0" class="p-4 text-center text-xs text-gray-500 dark:text-gray-400">
-					Nessun bucket ha superato i filtri: risultato vuoto (0 righe).
-				</div>
-
-				<div v-else class="overflow-x-auto">
-					<table
-						class="w-full text-left border-collapse font-mono text-xs"
-					>
-						<thead>
-							<tr
-								class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
-							>
-								<th
-									v-for="col in resultColumns"
-									:key="col"
-									class="px-3.5 py-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+					<div class="overflow-x-auto">
+						<table class="w-full text-left border-collapse font-mono text-[11px]">
+							<thead>
+								<tr
+									class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60"
 								>
-									{{ col }}
-								</th>
-							</tr>
-						</thead>
-						<tbody
-							class="divide-y divide-gray-100 dark:divide-gray-800/70"
-						>
-							<tr
-								v-for="(row, rIdx) in queryResult"
-								:key="rIdx"
-								@mouseenter="
-									hoveredBucketSig =
-										resultRowBucketSignatures[rIdx] ?? null
-								"
-								@mouseleave="hoveredBucketSig = null"
-								@click="
-									resultRowBucketSignatures[rIdx] &&
-										togglePinBucket(
-											resultRowBucketSignatures[rIdx]!,
-										)
-								"
-								class="transition-colors cursor-pointer"
-								:class="
-									activeBucketSig &&
-									resultRowBucketSignatures[rIdx] ===
-										activeBucketSig
-										? 'bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100 font-semibold'
-										: activeBucketSig
-											? 'opacity-45 text-gray-600 dark:text-gray-400'
-											: 'text-gray-800 dark:text-gray-200 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/25'
-								"
-							>
-								<td
-									v-for="col in resultColumns"
-									:key="col"
-									class="px-3.5 py-2 whitespace-nowrap"
-								>
-									<span
-										v-if="
-											row[col] === null ||
-											row[col] === undefined
-										"
-										class="px-1.5 py-0.5 rounded text-[10px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+									<th
+										class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
 									>
-										NULL
-									</span>
-									<span v-else>{{ formatCellValue(row[col]) }}</span>
-								</td>
-							</tr>
-						</tbody>
-					</table>
+										Esito WHERE
+									</th>
+									<th
+										v-for="col in previewRowColumns"
+										:key="col"
+										class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+									>
+										{{ col }}
+									</th>
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-gray-100 dark:divide-gray-800/70">
+								<tr
+									v-for="item in labeledRows.allRows"
+									:key="item.rowKey"
+									class="transition-colors"
+									:class="[
+										item.excluded
+											? activeBucketSig &&
+												item.bucketSignature === activeBucketSig
+												? 'bg-red-100/80 dark:bg-red-950/55 text-red-800 dark:text-red-200 line-through'
+												: 'bg-red-50/50 dark:bg-red-950/25 text-red-600/80 dark:text-red-400/80 line-through opacity-65'
+											: activeBucketSig &&
+												  item.bucketSignature === activeBucketSig
+												? 'bg-emerald-50/80 dark:bg-emerald-950/35 text-emerald-950 dark:text-emerald-100 font-semibold'
+												: activeBucketSig
+													? 'text-gray-500 dark:text-gray-500 opacity-60'
+													: 'text-gray-800 dark:text-gray-200',
+									]"
+								>
+									<td class="px-3 py-1.5 whitespace-nowrap no-underline">
+										<span
+											v-if="item.excluded"
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 no-underline"
+										>
+											<XCircle :size="11" />
+											Scartata
+										</span>
+										<span
+											v-else
+											class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
+										>
+											<CheckCircle2 :size="11" />
+											Passa
+										</span>
+									</td>
+									<td
+										v-for="col in previewRowColumns"
+										:key="col"
+										class="px-3 py-1.5 whitespace-nowrap"
+									>
+										<span
+											v-if="
+												item.row[col] === null ||
+												item.row[col] === undefined
+											"
+											class="px-1.5 py-0.5 rounded text-[10px] font-bold italic bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
+										>
+											NULL
+										</span>
+										<span v-else>{{
+											formatCellValue(item.row[col])
+										}}</span>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
 				</div>
-			</div>
+			</template>
 		</template>
 	</div>
 </template>
