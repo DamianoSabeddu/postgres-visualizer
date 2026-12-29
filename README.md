@@ -8,20 +8,25 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 
 ```text
 ├─ src
+│  ├─ composables          # Shared reactive utilities (reduced motion, timers, scroll reveal, SVG curves)
 │  ├─ components
-│  │  ├─ editor          # SqlEditor.vue – CodeMirror 6 wrapper with SQL highlighting
-│  │  └─ visualizer      # TableVisualizer.vue – Before/After row & column visualizer
+│  │  ├─ editor            # SqlEditor.vue – CodeMirror 6 wrapper with SQL highlighting
+│  │  ├─ lesson
+│  │  │  └─ whiteboard     # ConceptWhiteboard.vue shell, Magic Move composables & scene components
+│  │  └─ visualizer        # Live Lab visualizers (Table, Schema, Relation, Join, GroupBy)
 │  ├─ data
-│  │  └─ concepts.ts     # Typed roadmap catalog (seed SQL, starter queries, challenges)
+│  │  ├─ concepts.ts       # Typed roadmap catalog (seed SQL, starter queries, challenges)
+│  │  └─ lessons.ts        # Data-driven lesson theory, SQL anatomy & whiteboard frames
 │  ├─ services
-│  │  ├─ ast.ts          # SQL AST parsing, metadata extraction, WHERE serialization
-│  │  └─ db.ts           # Singleton PGlite wrapper (init, schema reset, ctid queries)
+│  │  ├─ ast.ts            # SQL AST parsing, metadata extraction, WHERE serialization
+│  │  └─ db.ts             # Singleton PGlite wrapper (init, schema reset, ctid queries)
 │  ├─ store
-│  │  └─ useDbStore.ts   # Pinia store orchestrating boot, concept loading & execution
+│  │  └─ useDbStore.ts     # Pinia store orchestrating boot, concept loading & execution
 │  ├─ views
-│  │  ├─ HomeView.vue    # Split-screen SQL playground + collapsible challenges panel
-│  │  └─ RoadmapView.vue # Concept roadmap grouped by topic area
-│  ├─ App.vue            # App shell (sidebar navigation, header, PGlite status, theme)
+│  │  ├─ HomeView.vue      # Split-screen SQL playground + collapsible challenges panel
+│  │  ├─ LessonView.vue    # Interactive theory, clickable SQL anatomy & whiteboard
+│  │  └─ RoadmapView.vue   # Concept roadmap grouped by topic area
+│  ├─ App.vue              # App shell (sidebar navigation, header, PGlite status, theme)
 │  └─ main.ts
 ├─ package.json
 └─ vite.config.ts

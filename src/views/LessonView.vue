@@ -17,7 +17,7 @@ import {
 	type LessonConcept,
 	type AnatomyToken,
 } from "../data/lessons";
-import ConceptWhiteboard from "../components/lesson/ConceptWhiteboard.vue";
+import ConceptWhiteboard from "../components/lesson/whiteboard/ConceptWhiteboard.vue";
 
 const emit = defineEmits<{
 	(e: "start-lab"): void;
