@@ -860,9 +860,9 @@ INNER JOIN dipartimenti dep ON d.dipartimento_id = dep.id;`,
         id: 'group-by-having',
         phase: 4,
         area: 'Aggregazioni & Transazioni',
-        title: 'Ordine di Esecuzione SQL, GROUP BY, HAVING e Aggregazioni',
+        title: 'GROUP BY, HAVING e Aggregazioni',
         subtitle:
-            'Pipeline reale (FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT), bucket e COUNT/SUM/AVG/MIN/MAX',
+            'COUNT, SUM, AVG, MIN, MAX, raggruppamento in bucket, filtro WHERE vs HAVING e ordine reale di esecuzione SQL',
         available: true,
         visualizerMode: 'groupby',
         defaultTable: 'vendite',
@@ -907,7 +907,7 @@ GROUP BY categoria
 HAVING COUNT(*) >= 2
 ORDER BY totale_vendite DESC;`,
         summary:
-            'PostgreSQL non esegue SQL dall’alto in basso: parte sempre da FROM e JOIN, scarta le singole righe con WHERE, smista le sopravvissute nei bucket con GROUP BY, calcola le aggregazioni (COUNT, SUM, AVG, MIN, MAX), filtra interi bucket con HAVING e solo alla fine applica SELECT, ORDER BY e LIMIT.',
+            'Le funzioni di aggregazione (COUNT, SUM, AVG, MIN, MAX) riassumono più righe in un solo valore; GROUP BY divide le righe in cestini (bucket), WHERE filtra singole righe prima dei bucket mentre HAVING filtra interi bucket dopo le aggregazioni, seguendo sempre l’ordine reale di esecuzione SQL (FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT).',
         challenges: [
             {
                 id: 'g1',

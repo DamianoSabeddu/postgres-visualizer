@@ -18,7 +18,7 @@ export interface SkeletonCol {
 export interface FlowColumn {
     key: string
     label: string
-    highlight?: 'normal' | 'selected' | 'dimmed' | 'added'
+    highlight?: 'normal' | 'selected' | 'filtered' | 'dimmed' | 'added'
 }
 
 export interface FlowRow {
@@ -151,6 +151,83 @@ export interface PipelineErrorBlock {
     detail: string
 }
 
+export type GroupByMotionMode =
+    | 'agg-table'
+    | 'agg-count'
+    | 'agg-max'
+    | 'agg-null-count'
+    | 'groupby-source'
+    | 'groupby-split'
+    | 'groupby-calc'
+    | 'having-ready'
+    | 'having-gate'
+    | 'having-result'
+    | 'order-compare'
+    | 'order-recap'
+
+export type GroupByMotionCategory = 'Software' | 'Hardware' | 'Servizi'
+
+export interface GroupByMotionRow {
+    id: string
+    categoria: GroupByMotionCategory
+    agente: string
+    importo: number
+    importoLabel: string
+    codicePromo: string | null
+}
+
+export interface GroupByMotionBucket {
+    id: string
+    categoria: GroupByMotionCategory
+    rowIds: string[]
+    count: number
+    sum: number
+    sumLabel: string
+    passesHaving: boolean
+    havingReason: string
+}
+
+export interface OrderClauseItem {
+    execStep: number
+    writtenOrder: number
+    clause: string
+    sqlLine: string
+    microDesc: string
+    isKeyJump?: boolean
+    accent: 'emerald' | 'sky' | 'rose' | 'purple' | 'amber' | 'slate'
+}
+
+export interface OrderFunnelStep {
+    step: number
+    clause: string
+    detail: string
+    countLabel: string
+    widthPercent: number
+    accent: 'slate' | 'rose' | 'emerald' | 'purple' | 'amber' | 'sky'
+}
+
+export interface OrderGoldenRuleCard {
+    id: string
+    title: string
+    example: string
+    valid: boolean
+    explanation: string
+}
+
+export interface GroupByMotionSceneData {
+    kind: 'groupby-motion'
+    mode: GroupByMotionMode
+    tableName: string
+    rows: GroupByMotionRow[]
+    buckets?: GroupByMotionBucket[]
+    havingExpression?: string
+    whereReminder?: string
+    orderClauses?: OrderClauseItem[]
+    funnelSteps?: OrderFunnelStep[]
+    goldenRules?: OrderGoldenRuleCard[]
+    note?: string
+}
+
 export type WhiteboardScene =
     | {
         kind: 'empty-db'
@@ -174,6 +251,7 @@ export type WhiteboardScene =
         outputRows?: Record<string, string>[]
         note?: string
     }
+    | GroupByMotionSceneData
     | {
         kind: 'constraint-gate'
         tableName: string
@@ -208,6 +286,7 @@ export type WhiteboardScene =
         outputRows?: Record<string, string>[]
         note?: string
     }
+    | GroupByMotionSceneData
     | {
         kind: 'execution-pipeline'
         pipelineSteps?: PipelineStagePill[]
@@ -230,6 +309,7 @@ export type WhiteboardScene =
         outputRows?: Record<string, string>[]
         note?: string
     }
+    | GroupByMotionSceneData
 
 export interface WhiteboardFrame {
     badge: string
@@ -389,7 +469,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 frames: [
                     {
                         badge: 'Step 1 · Tabella sul disco',
-                        caption: 'La tabella utenti contiene 4 righe (tuple). Ogni riga ha anche un indirizzo fisico interno chiamato ctid.',
+                        caption: 'La tabella utenti contiene 4 righe (tuple): una per ogni utente registrato.',
                         scene: {
                             kind: 'table-flow',
                             tableName: 'utenti',
@@ -400,10 +480,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { key: 'attivo', label: 'attivo' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'normal', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'normal', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'normal', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'normal', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'normal', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'normal', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'normal', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'normal', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -421,10 +501,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { key: 'attivo', label: 'attivo', highlight: 'selected' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -464,14 +544,14 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             columns: [
                                 { key: 'id', label: 'id' },
                                 { key: 'nome', label: 'nome' },
-                                { key: 'ruolo', label: 'ruolo', highlight: 'selected' },
+                                { key: 'ruolo', label: 'ruolo', highlight: 'filtered' },
                                 { key: 'attivo', label: 'attivo' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'matched', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -485,14 +565,14 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             columns: [
                                 { key: 'id', label: 'id' },
                                 { key: 'nome', label: 'nome' },
-                                { key: 'ruolo', label: 'ruolo', highlight: 'selected' },
-                                { key: 'attivo', label: 'attivo', highlight: 'selected' },
+                                { key: 'ruolo', label: 'ruolo', highlight: 'filtered' },
+                                { key: 'attivo', label: 'attivo', highlight: 'filtered' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'dimmed', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'dimmed', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -531,10 +611,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { key: 'attivo', label: 'attivo', highlight: 'dimmed' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                         },
                     },
@@ -552,10 +632,10 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { key: 'attivo', label: 'attivo', highlight: 'dimmed' },
                             ],
                             rows: [
-                                { id: '1', ctid: '(0,1)', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
-                                { id: '2', ctid: '(0,2)', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
-                                { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
-                                { id: '4', ctid: '(0,4)', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
+                                { id: '1', status: 'matched', cells: { id: '1', nome: 'Damiano', ruolo: 'Admin', attivo: 'true' } },
+                                { id: '2', status: 'matched', cells: { id: '2', nome: 'Mario', ruolo: 'User', attivo: 'true' } },
+                                { id: '3', status: 'dimmed', cells: { id: '3', nome: 'Luigi', ruolo: 'User', attivo: 'false' } },
+                                { id: '4', status: 'matched', cells: { id: '4', nome: 'Claudia', ruolo: 'Editor', attivo: 'true' } },
                             ],
                             outputTitle: 'Risultato Proiezione (3 righe)',
                             outputColumns: ['nome', 'ruolo'],
@@ -741,7 +821,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             tableName: 'prodotti',
                             columns: [
                                 { key: 'nome', label: 'nome' },
-                                { key: 'sconto', label: 'sconto', highlight: 'selected' },
+                                { key: 'sconto', label: 'sconto', highlight: 'filtered' },
                             ],
                             rows: [
                                 { id: '1', status: 'dimmed', cells: { nome: 'Tastiera Meccanica', sconto: '10.00' } },
@@ -2209,6 +2289,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '2', ctid: '(0,2)', status: 'normal', cells: { id: '2', sku: 'MON-27', prodotto: 'Monitor 4K', quantita: '5', prezzo: '349.00' } },
                                 { id: '3', ctid: '(0,3)', status: 'normal', cells: { id: '3', sku: 'USB-C9', prodotto: 'Hub USB-C', quantita: '0', prezzo: '39.90' } },
                             ],
+                            note: 'Nota: ctid (pagina, riga) è l’indirizzo fisico interno di PostgreSQL su disco: non è una colonna della tabella, ma ci permette di vedere quando Postgres crea una nuova versione della riga.',
                         },
                     },
                     {
@@ -2283,6 +2364,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 { id: '2', ctid: '(0,2)', status: 'dimmed', cells: { sku: 'MON-27', prodotto: 'Monitor 4K', quantita: '5', prezzo: '349.00' } },
                                 { id: '3', ctid: '(0,3)', status: 'dimmed', cells: { sku: 'USB-C9', prodotto: 'Hub USB-C', quantita: '0', prezzo: '39.90' } },
                             ],
+                            note: 'Nota: ctid (pagina, riga) è l’indirizzo fisico interno di PostgreSQL su disco: non è una colonna della tabella, ma ci permette di vedere quando Postgres crea una nuova versione della riga.',
                         },
                     },
                     {
@@ -3978,31 +4060,382 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
     },
 
     // =========================================================================
-    // FASE 4.1 — ORDINE DI ESECUZIONE SQL, GROUP BY, HAVING E AGGREGAZIONI
+    // FASE 4.1 — GROUP BY, HAVING E AGGREGAZIONI
     // =========================================================================
     'group-by-having': {
         conceptId: 'group-by-having',
         phaseLabel: 'Fase 4 · Aggregazioni & Transazioni',
-        title: 'Ordine di Esecuzione SQL, GROUP BY, HAVING e Aggregazioni',
+        title: 'GROUP BY, HAVING e Aggregazioni',
         subtitle:
-            'Scoprire l’ordine reale in cui PostgreSQL elabora una query, raggruppare righe in bucket con GROUP BY, calcolare statistiche (COUNT, SUM, AVG, MIN, MAX) e distinguere WHERE da HAVING.',
+            'Riassumere righe con COUNT, SUM, AVG, MIN e MAX, raggrupparle in cestini con GROUP BY, filtrare i gruppi con HAVING e capire l’ordine reale di esecuzione SQL.',
         concepts: [
+            {
+                id: 'aggregate-functions',
+                label: 'Aggregazioni',
+                title: '1. Funzioni di Aggregazione (COUNT, SUM, AVG, MIN, MAX)',
+                explanation:
+                    'Le funzioni di aggregazione scorrono le righe della tabella e le riassumono in un solo numero: COUNT conta, SUM somma, AVG fa la media, MIN trova il minimo e MAX il massimo. Attenzione ai valori NULL (celle vuote): COUNT(*) conta tutte le righe, mentre COUNT(colonna) salta i NULL.',
+                anatomyTitle: 'Anatomia di una query con funzioni di aggregazione',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            {
+                                id: 'ag-sel',
+                                code: 'SELECT',
+                                role: 'Lettura riassuntiva',
+                                description: 'Senza GROUP BY, le righe lette vengono compresse in un solo risultato.',
+                                color: 'emerald',
+                            },
+                            {
+                                id: 'ag-cnt',
+                                code: 'COUNT(*) AS vendite_totali',
+                                role: 'Conta ogni riga',
+                                description: 'Conta tutte le righe trovate, anche se contengono valori NULL in alcune colonne.',
+                                color: 'emerald',
+                            },
+                            {
+                                id: 'ag-max',
+                                code: ', MAX(importo) AS importo_max',
+                                role: 'Valore massimo',
+                                description: 'Trova l’importo più alto (in modo analogo MIN trova il minimo, SUM somma e AVG fa la media).',
+                                color: 'amber',
+                            },
+                            {
+                                id: 'ag-promo',
+                                code: ', COUNT(codice_promo) AS con_promo',
+                                role: 'Salta i NULL',
+                                description: 'Conta solo le righe in cui codice_promo contiene un valore vero (non NULL).',
+                                color: 'sky',
+                            },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            {
+                                id: 'ag-from',
+                                code: 'FROM vendite',
+                                role: 'Tabella sorgente',
+                                description: 'Legge le vendite registrate nel database.',
+                                color: 'slate',
+                            },
+                            {
+                                id: 'ag-where',
+                                code: "WHERE stato = 'completato'",
+                                role: 'Solo vendite completate',
+                                description: 'Consideriamo le 6 vendite completate, escludendo gli ordini annullati.',
+                                color: 'purple',
+                            },
+                        ],
+                        suffix: ';',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Tabella vendite (6 righe completate)',
+                        caption:
+                            'Partiamo dalle 6 vendite completate della tabella vendite. Osserva la colonna importo e le celle NULL in codice_promo.',
+                        commandSql: "SELECT id, categoria, importo, codice_promo FROM vendite WHERE stato = 'completato';",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'agg-table',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · COUNT(*) conta riga per riga',
+                        caption:
+                            'PostgreSQL scorre la tabella una riga alla volta e incrementa il contatore da 1 fino a 6: alla fine restituisce un solo numero.',
+                        commandSql: "SELECT COUNT(*) AS vendite_totali FROM vendite WHERE stato = 'completato';",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'agg-count',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 3 · MAX(importo) aggiorna il massimo dal vivo',
+                        caption:
+                            'Scorrendo importo, il massimo parte da 1200.00 (#1), sale subito a 1800.00 (#2) e resta imbattuto fino alla fine della tabella.',
+                        commandSql: "SELECT MAX(importo) AS importo_max FROM vendite WHERE stato = 'completato';",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'agg-max',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 4 · COUNT(*) (6) vs COUNT(codice_promo) (3)',
+                        caption:
+                            'COUNT(*) conta tutte le 6 righe, mentre COUNT(codice_promo) conta solo i 3 codici presenti e salta automaticamente le 3 celle NULL.',
+                        commandSql: "SELECT COUNT(*) AS tutte, COUNT(codice_promo) AS con_promo FROM vendite WHERE stato = 'completato';",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'agg-null-count',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            note: 'Nota: anche SUM, AVG, MIN e MAX ignorano sempre i valori NULL.',
+                        },
+                    },
+                ],
+            },
+            {
+                id: 'group-by-buckets',
+                label: 'GROUP BY',
+                title: '2. GROUP BY — Raggruppare le righe in contenitori (Bucket)',
+                explanation:
+                    'Con GROUP BY le righe si staccano dalla tabella unica e vengono smistate in contenitori separati (bucket), uno per ogni categoria. Poi PostgreSQL calcola COUNT e SUM dentro ciascun contenitore.',
+                anatomyTitle: 'Anatomia di un raggruppamento con GROUP BY',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            { id: 'gb-sel', code: 'SELECT', role: 'Risultato per gruppo', description: 'Restituisce 1 sola riga riassuntiva per ogni bucket creato.', color: 'emerald' },
+                            { id: 'gb-key', code: 'categoria', role: 'Chiave del bucket', description: 'Compare anche nel GROUP BY, così PostgreSQL conosce l’unico valore del gruppo.', color: 'amber' },
+                            { id: 'gb-aggs', code: ', COUNT(*) AS num_vendite, SUM(importo) AS totale', role: 'Calcoli per gruppo', description: 'Calcolati separatamente dentro Software, Hardware e Servizi.', color: 'sky' },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            { id: 'gb-from', code: "FROM vendite WHERE stato = 'completato'", role: 'Righe valide', description: 'Parte dalle 6 vendite completate.', color: 'slate' },
+                            { id: 'gb-clause', code: 'GROUP BY categoria', role: 'Smista nei bucket', description: 'Divide le righe in 3 contenitori: Software, Hardware e Servizi.', color: 'emerald' },
+                        ],
+                        suffix: ';',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · Tabella sorgente unica',
+                        caption:
+                            'Le 6 vendite completate sono ancora in un’unica tabella: ogni riga porta l’etichetta della propria categoria (Software, Hardware o Servizi).',
+                        commandSql: "SELECT id, categoria, importo FROM vendite WHERE stato = 'completato';",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'groupby-source',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · GROUP BY categoria sposta le righe nei 3 bucket',
+                        caption:
+                            'Ogni riga si stacca dalla tabella e raggiunge il proprio bucket: 3 righe in Software, 2 in Hardware e 1 in Servizi.',
+                        commandSql:
+                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria;",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'groupby-split',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 3 · Calcolo di COUNT e SUM su ogni gruppo',
+                        caption:
+                            'Sui 3 bucket già pronti, PostgreSQL calcola COUNT(*) e SUM(importo) uno per gruppo, trasformando ogni bucket in 1 riga finale.',
+                        commandSql:
+                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria;",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'groupby-calc',
+                            tableName: 'vendite (completate)',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                            note: 'Regola d’oro (SQLSTATE 42803): ogni colonna nella SELECT deve stare nel GROUP BY oppure dentro un’aggregazione (COUNT, SUM, AVG, MIN, MAX), altrimenti PostgreSQL non saprebbe quale valore stampare tra più righe dello stesso bucket.',
+                        },
+                    },
+                ],
+            },
+            {
+                id: 'where-vs-having',
+                label: 'HAVING',
+                title: '3. HAVING — Filtrare i gruppi dopo GROUP BY (e confronto con WHERE)',
+                explanation:
+                    'WHERE filtra le singole righe PRIMA di creare i bucket (ad esempio scarta le vendite annullate). HAVING invece entra in azione DOPO GROUP BY e filtra interi bucket guardando il risultato di COUNT, SUM o AVG.',
+                anatomyTitle: 'Anatomia del doppio filtro WHERE (prima) + HAVING (dopo)',
+                anatomyLines: [
+                    {
+                        tokens: [
+                            { id: 'hv-sel', code: 'SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale', role: 'Colonne finali', description: 'Mostra solo le categorie che superano il cancello HAVING.', color: 'amber' },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            { id: 'hv-from', code: 'FROM vendite', role: 'Sorgente', description: 'Parte dalle 8 vendite totali.', color: 'slate' },
+                            { id: 'hv-where', code: "WHERE stato = 'completato'", role: 'Filtro PRIMA dei bucket', description: 'Scarta subito le 2 vendite annullate, prima di formare i gruppi.', color: 'rose' },
+                        ],
+                    },
+                    {
+                        tokens: [
+                            { id: 'hv-gb', code: 'GROUP BY categoria', role: 'Crea i 3 bucket', description: 'Raggruppa le 6 vendite rimaste in Software (3), Hardware (2) e Servizi (1).', color: 'emerald' },
+                            { id: 'hv-hav', code: 'HAVING COUNT(*) >= 2', role: 'Cancello DOPO i bucket', description: 'Controlla ogni gruppo: promuove Software e Hardware, scarta Servizi.', color: 'purple' },
+                        ],
+                        suffix: ';',
+                    },
+                ],
+                frames: [
+                    {
+                        badge: 'Step 1 · I 3 bucket davanti al cancello HAVING',
+                        caption:
+                            "WHERE stato = 'completato' ha già scartato le 2 vendite annullate. Ora i 3 bucket (Software: 3, Hardware: 2, Servizi: 1) arrivano al cancello HAVING COUNT(*) >= 2.",
+                        commandSql:
+                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria HAVING COUNT(*) >= 2;",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'having-ready',
+                            tableName: 'vendite (completate)',
+                            whereReminder: "Prima dei bucket: WHERE stato = 'completato' ha già scartato le 2 righe 'annullato' (da 8 a 6 righe).",
+                            havingExpression: 'HAVING COUNT(*) >= 2',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 2 · Valutazione HAVING un bucket alla volta',
+                        caption:
+                            'HAVING controlla un gruppo alla volta: Software (3 >= 2) e Hardware (2 >= 2) passano il cancello, mentre Servizi (1 < 2) viene bloccato e scartato.',
+                        commandSql:
+                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria HAVING COUNT(*) >= 2;",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'having-gate',
+                            tableName: 'vendite (completate)',
+                            whereReminder: "WHERE ha filtrato le singole righe prima; ora HAVING filtra interi gruppi dopo COUNT(*).",
+                            havingExpression: 'HAVING COUNT(*) >= 2',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                        },
+                    },
+                    {
+                        badge: 'Step 3 · Risultato finale (solo i gruppi ammessi)',
+                        caption:
+                            'Nella tabella restituita da PostgreSQL entrano solo Software e Hardware: Servizi resta escluso dal cancello HAVING.',
+                        commandSql:
+                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria HAVING COUNT(*) >= 2;",
+                        scene: {
+                            kind: 'groupby-motion',
+                            mode: 'having-result',
+                            tableName: 'vendite (completate)',
+                            havingExpression: 'HAVING COUNT(*) >= 2',
+                            rows: [
+                                { id: '1', categoria: 'Software', agente: 'Damiano', importo: 1200, importoLabel: '1200.00', codicePromo: 'SPRING10' },
+                                { id: '2', categoria: 'Software', agente: 'Claudia', importo: 1800, importoLabel: '1800.00', codicePromo: null },
+                                { id: '3', categoria: 'Software', agente: 'Marco', importo: 900, importoLabel: '900.00', codicePromo: 'WELCOME' },
+                                { id: '5', categoria: 'Hardware', agente: 'Damiano', importo: 400, importoLabel: '400.00', codicePromo: null },
+                                { id: '6', categoria: 'Hardware', agente: 'Gabriella', importo: 600, importoLabel: '600.00', codicePromo: 'PRO20' },
+                                { id: '7', categoria: 'Servizi', agente: 'Claudia', importo: 300, importoLabel: '300.00', codicePromo: null },
+                            ],
+                            buckets: [
+                                { id: 'cat-software', categoria: 'Software', rowIds: ['1', '2', '3'], count: 3, sum: 3900, sumLabel: '3900.00', passesHaving: true, havingReason: '3 >= 2' },
+                                { id: 'cat-hardware', categoria: 'Hardware', rowIds: ['5', '6'], count: 2, sum: 1000, sumLabel: '1000.00', passesHaving: true, havingReason: '2 >= 2' },
+                                { id: 'cat-servizi', categoria: 'Servizi', rowIds: ['7'], count: 1, sum: 300, sumLabel: '300.00', passesHaving: false, havingReason: '1 < 2' },
+                            ],
+                            note: 'Nota: non scrivere mai COUNT(*) o SUM(...) dentro WHERE — usa sempre HAVING per condizioni sui gruppi.',
+                        },
+                    },
+                ],
+            },
             {
                 id: 'sql-execution-order',
                 label: 'Ordine SQL',
-                title: '1. L’Ordine Reale di Esecuzione SQL (Scrittura vs Motore)',
+                title: '4. L’Ordine Reale di Esecuzione (Sintesi finale)',
                 explanation:
-                    'Il mito più comune in SQL è pensare che PostgreSQL legga la query dall’alto in basso, partendo da SELECT. In realtà il motore segue sempre una pipeline precisa in 9 passaggi: apre le tabelle (FROM), le unisce (JOIN), scarta singole righe (WHERE), forma i gruppi (GROUP BY), calcola le aggregazioni, filtra i gruppi (HAVING), e solo al 7° passo applica SELECT (con i suoi alias, cioè i nomi temporanei creati con AS), seguito da ORDER BY e LIMIT.',
-                anatomyTitle: 'Come scriviamo una query vs quando PostgreSQL esegue ogni clausola',
+                    'Ora che conosci tutte le clausole, ecco il quadro completo: anche se scriviamo SELECT in cima, PostgreSQL esegue sempre nell’ordine FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT. Ecco perché un alias (nome temporaneo creato con AS nella SELECT) funziona in ORDER BY ma non in WHERE.',
+                anatomyTitle: 'Tutte le clausole insieme: ordine di scrittura vs ordine reale',
                 anatomyLines: [
                     {
                         tokens: [
                             {
                                 id: 'eo-sel',
-                                code: 'SELECT categoria, SUM(importo) AS totale',
-                                role: 'Scritta per 1ª → Eseguita allo Step 7',
-                                description:
-                                    'Anche se la scrivi in cima, viene valutata solo dopo FROM, JOIN, WHERE, GROUP BY e HAVING. Ecco perché l’alias (nome temporaneo) "totale" non esiste ancora dentro WHERE.',
+                                code: 'SELECT a.nome AS agente, SUM(v.importo) AS totale',
+                                role: 'Scritta per 1ª → Eseguita allo Step 6',
+                                description: 'Calcola le colonne finali e crea gli alias AS (come "totale") solo dopo GROUP BY e HAVING.',
                                 color: 'amber',
                             },
                         ],
@@ -4013,15 +4446,14 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 id: 'eo-from',
                                 code: 'FROM vendite v',
                                 role: 'Scritta per 2ª → Eseguita allo Step 1',
-                                description: 'È il vero punto di partenza: PostgreSQL carica le righe della tabella vendite.',
+                                description: 'Punto di partenza: apre la tabella vendite.',
                                 color: 'emerald',
                             },
                             {
                                 id: 'eo-join',
                                 code: 'INNER JOIN agenti a ON v.agente_id = a.id',
                                 role: 'Scritta per 3ª → Eseguita allo Step 2',
-                                description:
-                                    'Unisce le tabelle prima del filtro WHERE: così WHERE può filtrare colonne provenienti da entrambe le tabelle.',
+                                description: 'Collega ogni vendita al suo agente prima del filtro WHERE.',
                                 color: 'sky',
                             },
                         ],
@@ -4032,8 +4464,7 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                                 id: 'eo-where',
                                 code: "WHERE v.stato = 'completato'",
                                 role: 'Scritta per 4ª → Eseguita allo Step 3',
-                                description:
-                                    'Valuta ogni singola riga prima che i gruppi esistano. Non vede né le aggregazioni né gli alias definiti nella SELECT.',
+                                description: 'Scarta singole righe prima dei bucket. Non vede ancora l’alias "totale".',
                                 color: 'rose',
                             },
                         ],
@@ -4042,17 +4473,16 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                         tokens: [
                             {
                                 id: 'eo-gb',
-                                code: 'GROUP BY categoria',
-                                role: 'Scritta per 5ª → Eseguita allo Step 4 (+ Step 5 Aggregazioni)',
-                                description:
-                                    'Smista le righe sopravvissute a WHERE in contenitori separati (bucket) e calcola su ciascuno funzioni come COUNT e SUM.',
+                                code: 'GROUP BY a.nome',
+                                role: 'Scritta per 5ª → Eseguita allo Step 4',
+                                description: 'Raggruppa per agente e calcola le aggregazioni su ogni bucket.',
                                 color: 'emerald',
                             },
                             {
                                 id: 'eo-hav',
-                                code: 'HAVING COUNT(*) >= 2',
-                                role: 'Scritta per 6ª → Eseguita allo Step 6',
-                                description: 'Filtra interi bucket dopo che le aggregazioni sono state calcolate.',
+                                code: 'HAVING SUM(v.importo) >= 1000',
+                                role: 'Scritta per 6ª → Eseguita allo Step 5',
+                                description: 'Tiene solo i bucket con totale >= 1000.',
                                 color: 'purple',
                             },
                         ],
@@ -4062,16 +4492,15 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                             {
                                 id: 'eo-ob',
                                 code: 'ORDER BY totale DESC',
-                                role: 'Scritta per 7ª → Eseguita allo Step 8',
-                                description:
-                                    'Gira DOPO la SELECT (Step 7): per questo può usare tranquillamente l’alias "totale" definito nella SELECT.',
+                                role: 'Scritta per 7ª → Eseguita allo Step 7',
+                                description: 'Gira DOPO la SELECT: per questo riconosce subito l’alias "totale".',
                                 color: 'sky',
                             },
                             {
                                 id: 'eo-lim',
                                 code: 'LIMIT 5',
-                                role: 'Scritta per 8ª → Eseguita allo Step 9',
-                                description: 'Taglia il risultato finale già ordinato, restituendo al massimo 5 righe.',
+                                role: 'Scritta per 8ª → Eseguita allo Step 8',
+                                description: 'Restituisce solo le prime 5 righe del risultato ordinato.',
                                 color: 'slate',
                             },
                         ],
@@ -4080,512 +4509,159 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
                 ],
                 frames: [
                     {
-                        badge: 'Step 1 · Ordine di Scrittura vs Ordine di Esecuzione',
+                        badge: 'Step 1 · Come la scrivi vs Come la esegue PostgreSQL',
                         caption:
-                            'A sinistra l’ordine in cui scrivi il codice SQL; a destra il numero reale dello Step in cui PostgreSQL lo esegue. Nota il salto di SELECT (scritta per 1ª, eseguita per 7ª).',
+                            'A sinistra la query nell’ordine in cui la scrivi; a destra la sequenza reale da 1 a 8 eseguita da PostgreSQL. Nota il salto chiave di SELECT (scritta per 1ª, eseguita per 6ª).',
                         scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', status: 'highlight' },
-                                { step: 2, clause: 'JOIN', status: 'active' },
-                                { step: 3, clause: 'WHERE', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', status: 'active' },
-                                { step: 5, clause: 'Aggregazioni', status: 'active' },
-                                { step: 6, clause: 'HAVING', status: 'active' },
-                                { step: 7, clause: 'SELECT', status: 'highlight' },
-                                { step: 8, clause: 'ORDER BY', status: 'active' },
-                                { step: 9, clause: 'LIMIT', status: 'active' },
-                            ],
-                            orderComparison: [
-                                { writtenOrder: 1, clause: 'SELECT', snippet: 'SELECT categoria, SUM(importo) AS totale', execStep: 7, role: 'Proietta colonne e crea gli alias AS', highlight: true },
-                                { writtenOrder: 2, clause: 'FROM', snippet: 'FROM vendite v', execStep: 1, role: 'Carica la tabella iniziale' },
-                                { writtenOrder: 3, clause: 'JOIN', snippet: 'INNER JOIN agenti a ON ...', execStep: 2, role: 'Abbina le righe tra tabelle' },
-                                { writtenOrder: 4, clause: 'WHERE', snippet: "WHERE v.stato = 'completato'", execStep: 3, role: 'Filtra singole righe (non vede gli alias SELECT)' },
-                                { writtenOrder: 5, clause: 'GROUP BY', snippet: 'GROUP BY categoria', execStep: 4, role: 'Crea i bucket (+ Step 5 Aggregazioni)' },
-                                { writtenOrder: 6, clause: 'HAVING', snippet: 'HAVING COUNT(*) >= 2', execStep: 6, role: 'Filtra interi bucket aggregati' },
-                                { writtenOrder: 7, clause: 'ORDER BY', snippet: 'ORDER BY totale DESC', execStep: 8, role: 'Ordina il risultato (vede gli alias SELECT)', highlight: true },
-                                { writtenOrder: 8, clause: 'LIMIT', snippet: 'LIMIT 5', execStep: 9, role: 'Restituisce solo le prime N righe' },
-                            ],
-                            note: 'Nota: memorizzare questo ordine elimina il 90% degli errori più frequenti su alias, WHERE e GROUP BY.',
-                        },
-                    },
-                    {
-                        badge: 'Step 2 · Le 2 conseguenze pratiche immediate',
-                        caption:
-                            'Conseguenza A: l’alias totale nasce allo Step 7 (SELECT), quindi funziona in ORDER BY (Step 8) ma genera errore in WHERE (Step 3). Conseguenza B: JOIN gira allo Step 2, quindi WHERE (Step 3) vede già le colonne di entrambe le tabelle.',
-                        commandSql:
-                            "SELECT a.nome AS agente, v.importo * 1.22 AS lordo FROM vendite v INNER JOIN agenti a ON v.agente_id = a.id WHERE a.area = 'Nord' ORDER BY lordo DESC;",
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: 'vendite', status: 'active' },
-                                { step: 2, clause: 'JOIN', badge: 'agenti', status: 'highlight' },
-                                { step: 3, clause: 'WHERE', badge: "a.area='Nord'", status: 'highlight' },
-                                { step: 4, clause: 'GROUP BY', status: 'inactive' },
-                                { step: 5, clause: 'Aggregazioni', status: 'inactive' },
-                                { step: 6, clause: 'HAVING', status: 'inactive' },
-                                { step: 7, clause: 'SELECT', badge: 'AS lordo', status: 'highlight' },
-                                { step: 8, clause: 'ORDER BY', badge: 'lordo DESC', status: 'highlight' },
-                                { step: 9, clause: 'LIMIT', status: 'inactive' },
-                            ],
-                            orderComparison: [
-                                { writtenOrder: 2, clause: 'JOIN (Step 2) → WHERE (Step 3)', snippet: "WHERE a.area = 'Nord'", execStep: 3, role: 'Funziona perché agenti (a) è già stata unita allo Step 2.', highlight: true },
-                                { writtenOrder: 1, clause: 'SELECT (Step 7) → ORDER BY (Step 8)', snippet: 'ORDER BY lordo DESC', execStep: 8, role: 'Funziona perché l’alias lordo è stato calcolato allo Step 7.', highlight: true },
-                                { writtenOrder: 4, clause: 'WHERE (Step 3) su alias SELECT', snippet: 'WHERE lordo > 1000  ✗', execStep: 3, role: 'Errore! Allo Step 3 l’alias lordo non esiste ancora.' },
-                            ],
-                            note: 'Consiglio: se devi filtrare su un calcolo in WHERE, ripeti l’espressione (es. v.importo * 1.22 > 1000) invece dell’alias della SELECT.',
-                        },
-                    },
-                ],
-            },
-            {
-                id: 'aggregate-functions',
-                label: 'Aggregazioni',
-                title: '2. Funzioni di Aggregazione (COUNT, SUM, AVG, MIN, MAX) e trappola NULL',
-                explanation:
-                    'Una funzione di aggregazione prende molte righe in ingresso e le comprime in un singolo valore riassuntivo: COUNT conta, SUM somma, AVG calcola la media, MIN trova il minimo e MAX il massimo. Attenzione ai valori NULL (celle vuote/sconosciute): COUNT(*) conta tutte le righe, mentre COUNT(colonna) ignora le righe dove quella colonna è NULL.',
-                anatomyTitle: 'Anatomia delle funzioni di aggregazione su tutta la tabella',
-                anatomyLines: [
-                    {
-                        tokens: [
-                            { id: 'ag-sel', code: 'SELECT', role: 'Proiezione aggregata', description: 'Senza GROUP BY, tutta la tabella diventa un unico grande bucket e la query restituisce 1 sola riga.', color: 'emerald' },
-                            { id: 'ag-cstar', code: 'COUNT(*) AS righe_totali', role: 'Conta tutte le righe', description: 'Include ogni riga presente, anche se contiene valori NULL in alcune colonne.', color: 'emerald' },
-                            { id: 'ag-ccol', code: ', COUNT(codice_promo) AS con_promo', role: 'Conta solo i NON NULL', description: 'Salta automaticamente tutte le righe in cui codice_promo è NULL.', color: 'amber' },
-                        ],
-                    },
-                    {
-                        indent: 1,
-                        tokens: [
-                            { id: 'ag-sum', code: 'SUM(importo) AS totale', role: 'Somma', description: 'Somma tutti i valori numerici non NULL della colonna importo.', color: 'sky' },
-                            { id: 'ag-avg', code: ', AVG(importo) AS media', role: 'Media aritmetica', description: 'Calcola la media dividendo la somma solo per il numero di valori non NULL.', color: 'purple' },
-                            { id: 'ag-mm', code: ', MIN(importo), MAX(importo)', role: 'Estremi', description: 'Restituiscono rispettivamente il valore più piccolo e il più grande.', color: 'amber' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'ag-from', code: 'FROM vendite', role: 'Step 1 · Sorgente', description: 'Legge tutte le 8 vendite presenti nella tabella.', color: 'slate' },
-                        ],
-                        suffix: ';',
-                    },
-                ],
-                frames: [
-                    {
-                        badge: 'Step 1 · Collassare 8 righe in 1 bucket unico',
-                        caption:
-                            'Senza clausola GROUP BY, PostgreSQL raccoglie tutte le 8 righe di vendite in un singolo bucket ("Tutta la tabella") e calcola su di esso COUNT, SUM, AVG, MIN e MAX.',
-                        commandSql:
-                            'SELECT COUNT(*) AS righe, SUM(importo) AS totale, AVG(importo) AS media, MIN(importo) AS min_imp, MAX(importo) AS max_imp FROM vendite;',
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', badge: '1 bucket', status: 'active' },
-                                { step: 5, clause: 'Aggregazioni', badge: '5 funz.', status: 'highlight' },
-                                { step: 7, clause: 'SELECT', badge: '1 riga', status: 'active' },
-                            ],
-                            bucketsStage: {
-                                title: 'Bucket unico (nessun GROUP BY specificato)',
-                                buckets: [
-                                    {
-                                        id: 'all',
-                                        keyLabel: 'Tutta la tabella · vendite (8 righe)',
-                                        rows: [
-                                            { id: 'r1', text: '#1 Software · 1200 · completato · SPRING10' },
-                                            { id: 'r2', text: '#2 Software · 1800 · completato · NULL', highlightNull: true },
-                                            { id: 'r3', text: '#3 Software · 900 · completato · WELCOME' },
-                                            { id: 'r4', text: '#4 Software · 2500 · annullato · NULL', highlightNull: true },
-                                            { id: 'r5', text: '#5 Hardware · 400 · completato · NULL', highlightNull: true },
-                                            { id: 'r6', text: '#6 Hardware · 600 · completato · PRO20' },
-                                            { id: 'r7', text: '#7 Servizi · 300 · completato · NULL', highlightNull: true },
-                                            { id: 'r8', text: '#8 Servizi · 500 · annullato · NULL', highlightNull: true },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '8', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '8200', accent: 'sky' },
-                                            { label: 'AVG(importo)', value: '1025', accent: 'purple' },
-                                            { label: 'MIN(importo)', value: '300', accent: 'amber' },
-                                            { label: 'MAX(importo)', value: '2500', accent: 'amber' },
-                                        ],
-                                        status: 'normal',
-                                    },
-                                ],
-                            },
-                            outputTitle: 'Risultato finale (1 sola riga riassuntiva)',
-                            outputColumns: ['righe', 'totale', 'media', 'min_imp', 'max_imp'],
-                            outputRows: [
-                                { righe: '8', totale: '8200.00', media: '1025.00', min_imp: '300.00', max_imp: '2500.00' },
+                            kind: 'groupby-motion',
+                            mode: 'order-compare',
+                            tableName: 'vendite',
+                            rows: [],
+                            orderClauses: [
+                                {
+                                    execStep: 1,
+                                    writtenOrder: 2,
+                                    clause: 'FROM',
+                                    sqlLine: 'FROM vendite v',
+                                    microDesc: 'apre la tabella iniziale',
+                                    accent: 'emerald',
+                                },
+                                {
+                                    execStep: 2,
+                                    writtenOrder: 3,
+                                    clause: 'JOIN',
+                                    sqlLine: 'INNER JOIN agenti a ON v.agente_id = a.id',
+                                    microDesc: 'collega le tabelle tra loro',
+                                    accent: 'sky',
+                                },
+                                {
+                                    execStep: 3,
+                                    writtenOrder: 4,
+                                    clause: 'WHERE',
+                                    sqlLine: "WHERE v.stato = 'completato'",
+                                    microDesc: 'filtra singole righe',
+                                    accent: 'rose',
+                                },
+                                {
+                                    execStep: 4,
+                                    writtenOrder: 5,
+                                    clause: 'GROUP BY',
+                                    sqlLine: 'GROUP BY categoria',
+                                    microDesc: 'raggruppa nei bucket',
+                                    accent: 'emerald',
+                                },
+                                {
+                                    execStep: 5,
+                                    writtenOrder: 6,
+                                    clause: 'HAVING',
+                                    sqlLine: 'HAVING COUNT(*) >= 2',
+                                    microDesc: 'filtra gruppi interi',
+                                    accent: 'purple',
+                                },
+                                {
+                                    execStep: 6,
+                                    writtenOrder: 1,
+                                    clause: 'SELECT',
+                                    sqlLine: 'SELECT categoria, SUM(importo) AS totale',
+                                    microDesc: 'sceglie colonne e alias AS',
+                                    isKeyJump: true,
+                                    accent: 'amber',
+                                },
+                                {
+                                    execStep: 7,
+                                    writtenOrder: 7,
+                                    clause: 'ORDER BY',
+                                    sqlLine: 'ORDER BY totale DESC',
+                                    microDesc: 'ordina il risultato finale',
+                                    accent: 'sky',
+                                },
+                                {
+                                    execStep: 8,
+                                    writtenOrder: 8,
+                                    clause: 'LIMIT',
+                                    sqlLine: 'LIMIT 5;',
+                                    microDesc: 'taglia alle prime N righe',
+                                    accent: 'slate',
+                                },
                             ],
                         },
                     },
                     {
-                        badge: 'Step 2 · Trappola reale: COUNT(*) vs COUNT(codice_promo)',
+                        badge: 'Step 2 · Il viaggio dei dati + le 2 regole d’oro',
                         caption:
-                            'Su 8 vendite, solo 3 hanno un codice promozionale valorizzato (SPRING10, WELCOME, PRO20) mentre 5 hanno NULL. Per questo COUNT(*) restituisce 8 e COUNT(codice_promo) restituisce 3.',
-                        commandSql:
-                            'SELECT COUNT(*) AS tutte_le_righe, COUNT(codice_promo) AS solo_con_promo FROM vendite;',
+                            'Segui come si restringono i dati di vendite fase dopo fase: basta ricordare questo flusso per non sbagliare mai tra WHERE, HAVING e alias AS.',
                         scene: {
-                            kind: 'execution-pipeline',
-                            inputStage: {
-                                title: 'Confronto valori in codice_promo (5 NULL ignorati da COUNT(colonna))',
-                                filterBadge: 'NULL esclusi da COUNT(codice_promo)',
-                                columns: ['id', 'categoria', 'importo', 'codice_promo'],
-                                rows: [
-                                    { id: '1', status: 'kept', badge: 'Contata', cells: { id: '1', categoria: 'Software', importo: '1200', codice_promo: 'SPRING10' } },
-                                    { id: '2', status: 'excluded', badge: 'Ignorata', cells: { id: '2', categoria: 'Software', importo: '1800', codice_promo: 'NULL' } },
-                                    { id: '3', status: 'kept', badge: 'Contata', cells: { id: '3', categoria: 'Software', importo: '900', codice_promo: 'WELCOME' } },
-                                    { id: '4', status: 'excluded', badge: 'Ignorata', cells: { id: '4', categoria: 'Software', importo: '2500', codice_promo: 'NULL' } },
-                                    { id: '5', status: 'excluded', badge: 'Ignorata', cells: { id: '5', categoria: 'Hardware', importo: '400', codice_promo: 'NULL' } },
-                                    { id: '6', status: 'kept', badge: 'Contata', cells: { id: '6', categoria: 'Hardware', importo: '600', codice_promo: 'PRO20' } },
-                                    { id: '7', status: 'excluded', badge: 'Ignorata', cells: { id: '7', categoria: 'Servizi', importo: '300', codice_promo: 'NULL' } },
-                                    { id: '8', status: 'excluded', badge: 'Ignorata', cells: { id: '8', categoria: 'Servizi', importo: '500', codice_promo: 'NULL' } },
-                                ],
-                            },
-                            outputTitle: 'Differenza tra COUNT(*) e COUNT(colonna)',
-                            outputColumns: ['tutte_le_righe', 'solo_con_promo'],
-                            outputRows: [{ tutte_le_righe: '8', solo_con_promo: '3' }],
-                            note: 'Nota: anche SUM, AVG, MIN e MAX ignorano sempre i valori NULL. Se vuoi contare solo i valori unici, puoi scrivere COUNT(DISTINCT categoria).',
-                        },
-                    },
-                ],
-            },
-            {
-                id: 'group-by-buckets',
-                label: 'GROUP BY',
-                title: '3. GROUP BY — Smistare nei Bucket e Regola d’Oro (SQLSTATE 42803)',
-                explanation:
-                    'Con GROUP BY dividi le righe in tanti contenitori (bucket) quanti sono i valori distinti della colonna scelta, e le aggregazioni vengono calcolate separatamente su ogni bucket. Da qui nasce la regola d’oro di PostgreSQL: ogni colonna nella SELECT che NON è dentro una funzione di aggregazione deve comparire nel GROUP BY, altrimenti il database blocca la query con codice di errore SQLSTATE 42803.',
-                anatomyTitle: 'Anatomia di un raggruppamento per categoria',
-                anatomyLines: [
-                    {
-                        tokens: [
-                            { id: 'gb-sel', code: 'SELECT', role: 'Step 7 · Proiezione', description: 'Mostra la chiave del bucket e i risultati aggregati di ciascun gruppo.', color: 'emerald' },
-                            { id: 'gb-key', code: 'categoria', role: 'Colonna chiave del bucket', description: 'È presente anche nel GROUP BY, quindi PostgreSQL conosce l’unico valore del gruppo.', color: 'amber' },
-                            { id: 'gb-aggs', code: ', COUNT(*) AS num_vendite, SUM(importo) AS totale', role: 'Step 5 · Aggregazioni per bucket', description: 'Vengono calcolate separatamente dentro Software, Hardware e Servizi.', color: 'sky' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'gb-from', code: 'FROM vendite', role: 'Step 1 · Sorgente', description: 'Carica le 8 righe della tabella vendite.', color: 'slate' },
-                            { id: 'gb-clause', code: 'GROUP BY categoria', role: 'Step 4 · Creazione bucket', description: 'Crea un bucket distinto per ogni categoria trovata (Software, Hardware, Servizi).', color: 'emerald' },
-                        ],
-                        suffix: ';',
-                    },
-                ],
-                frames: [
-                    {
-                        badge: 'Step 1 · Smistamento nei 3 bucket per categoria',
-                        caption:
-                            'PostgreSQL guarda la colonna categoria di ciascuna delle 8 righe, crea 3 bucket separati (Software, Hardware, Servizi) e calcola COUNT(*) e SUM(importo) indipendentemente per ogni bucket.',
-                        commandSql:
-                            'SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite GROUP BY categoria;',
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', badge: '3 bucket', status: 'highlight' },
-                                { step: 5, clause: 'Aggregazioni', badge: 'COUNT, SUM', status: 'highlight' },
-                                { step: 7, clause: 'SELECT', badge: '3 righe', status: 'active' },
+                            kind: 'groupby-motion',
+                            mode: 'order-recap',
+                            tableName: 'vendite',
+                            rows: [],
+                            funnelSteps: [
+                                {
+                                    step: 1,
+                                    clause: 'FROM vendite',
+                                    detail: 'tutte le vendite in tabella',
+                                    countLabel: '8 righe',
+                                    widthPercent: 100,
+                                    accent: 'slate',
+                                },
+                                {
+                                    step: 2,
+                                    clause: "WHERE stato = 'completato'",
+                                    detail: 'scarta le 2 vendite annullate',
+                                    countLabel: '6 righe',
+                                    widthPercent: 78,
+                                    accent: 'rose',
+                                },
+                                {
+                                    step: 3,
+                                    clause: 'GROUP BY categoria',
+                                    detail: 'Software, Hardware, Servizi',
+                                    countLabel: '3 gruppi',
+                                    widthPercent: 58,
+                                    accent: 'emerald',
+                                },
+                                {
+                                    step: 4,
+                                    clause: 'HAVING COUNT(*) >= 2',
+                                    detail: 'scarta il gruppo Servizi (1)',
+                                    countLabel: '2 gruppi',
+                                    widthPercent: 44,
+                                    accent: 'purple',
+                                },
+                                {
+                                    step: 5,
+                                    clause: 'SELECT categoria, SUM(importo) AS totale',
+                                    detail: 'sceglie colonne e crea l’alias totale',
+                                    countLabel: 'colonne + alias',
+                                    widthPercent: 44,
+                                    accent: 'amber',
+                                },
+                                {
+                                    step: 6,
+                                    clause: 'ORDER BY totale DESC / LIMIT',
+                                    detail: 'ordina i gruppi usando l’alias',
+                                    countLabel: 'output finale',
+                                    widthPercent: 38,
+                                    accent: 'sky',
+                                },
                             ],
-                            bucketsStage: {
-                                title: 'Step 4–5 · Bucket creati da GROUP BY categoria',
-                                buckets: [
-                                    {
-                                        id: 'b-sw',
-                                        keyLabel: "categoria = 'Software'",
-                                        rows: [
-                                            { id: '1', text: '#1 · 1200.00 · completato' },
-                                            { id: '2', text: '#2 · 1800.00 · completato' },
-                                            { id: '3', text: '#3 · 900.00 · completato' },
-                                            { id: '4', text: '#4 · 2500.00 · annullato' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '4', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '6400', accent: 'sky' },
-                                        ],
-                                        status: 'normal',
-                                    },
-                                    {
-                                        id: 'b-hw',
-                                        keyLabel: "categoria = 'Hardware'",
-                                        rows: [
-                                            { id: '5', text: '#5 · 400.00 · completato' },
-                                            { id: '6', text: '#6 · 600.00 · completato' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '2', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '1000', accent: 'sky' },
-                                        ],
-                                        status: 'normal',
-                                    },
-                                    {
-                                        id: 'b-sv',
-                                        keyLabel: "categoria = 'Servizi'",
-                                        rows: [
-                                            { id: '7', text: '#7 · 300.00 · completato' },
-                                            { id: '8', text: '#8 · 500.00 · annullato' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '2', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '800', accent: 'sky' },
-                                        ],
-                                        status: 'normal',
-                                    },
-                                ],
-                            },
-                            outputTitle: 'Risultato finale (1 riga per ogni bucket)',
-                            outputColumns: ['categoria', 'num_vendite', 'totale'],
-                            outputRows: [
-                                { categoria: 'Software', num_vendite: '4', totale: '6400.00' },
-                                { categoria: 'Hardware', num_vendite: '2', totale: '1000.00' },
-                                { categoria: 'Servizi', num_vendite: '2', totale: '800.00' },
-                            ],
-                        },
-                    },
-                    {
-                        badge: 'Step 2 · Perché scatta SQLSTATE 42803 (colonna ambigua)',
-                        caption:
-                            'Se chiedi SELECT categoria, stato, COUNT(*) raggruppando solo per categoria, dentro il bucket Software ci sono sia vendite "completato" sia "annullato": PostgreSQL non può indovinare quale stampare e blocca la query.',
-                        commandSql:
-                            'SELECT categoria, stato, COUNT(*) FROM vendite GROUP BY categoria;  -- ERRORE 42803!',
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', badge: 'BLOCCO 42803', status: 'blocked' },
-                                { step: 7, clause: 'SELECT', badge: 'stato?', status: 'inactive' },
-                            ],
-                            errorBlock: {
-                                sqlState: '42803',
-                                stageLabel: 'Step 4 · GROUP BY',
-                                title: 'column "vendite.stato" must appear in the GROUP BY clause or be used in an aggregate function',
-                                detail:
-                                    'Dentro il bucket Software convivono stato = "completato" (3 righe) e stato = "annullato" (1 riga). Per risolvere: aggiungi stato al GROUP BY (GROUP BY categoria, stato) oppure rimuovila dalla SELECT.',
-                            },
-                            note: 'Regola d’oro: ogni colonna nella SELECT deve stare nel GROUP BY oppure dentro una funzione di aggregazione (COUNT, SUM, AVG, MIN, MAX).',
-                        },
-                    },
-                ],
-            },
-            {
-                id: 'where-vs-having',
-                label: 'WHERE vs HAVING',
-                title: '4. WHERE vs HAVING e Pipeline Completa con JOIN',
-                explanation:
-                    'WHERE e HAVING filtrano entrambi i dati, ma in due momenti completamente diversi della pipeline: WHERE gira allo Step 3 e scarta singole righe PRIMA che entrino nei bucket; HAVING gira allo Step 6 e scarta interi bucket DOPO che SUM, COUNT o AVG sono stati calcolati. Per questo non puoi mai scrivere COUNT(*) o SUM(...) dentro WHERE (errore SQLSTATE 42803).',
-                anatomyTitle: 'Anatomia della pipeline completa (JOIN + WHERE + GROUP BY + HAVING + ORDER BY)',
-                anatomyLines: [
-                    {
-                        tokens: [
-                            { id: 'wh-sel', code: 'SELECT a.nome AS agente, SUM(v.importo) AS totale, AVG(v.importo) AS media', role: 'Step 7 · Proiezione', description: 'Mostra nome agente, somma e media dei suoi ordini completati.', color: 'amber' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'wh-from', code: 'FROM vendite v', role: 'Step 1 · Sorgente', description: 'Carica le 8 vendite.', color: 'slate' },
-                            { id: 'wh-join', code: 'INNER JOIN agenti a ON v.agente_id = a.id', role: 'Step 2 · Unione', description: 'Collega ogni vendita al nome del proprio agente.', color: 'sky' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'wh-where', code: "WHERE v.stato = 'completato'", role: 'Step 3 · Filtro righe singole', description: 'Elimina subito le 2 vendite annullate prima che falsino somme e medie.', color: 'rose' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'wh-gb', code: 'GROUP BY a.nome', role: 'Step 4–5 · Bucket e calcoli', description: 'Crea un bucket per ciascun agente (Claudia, Damiano, Marco, Gabriella) e calcola SUM e AVG.', color: 'emerald' },
-                        ],
-                    },
-                    {
-                        tokens: [
-                            { id: 'wh-hav', code: 'HAVING SUM(v.importo) >= 1000', role: 'Step 6 · Filtro bucket interi', description: 'Tiene solo i bucket con totale >= 1000 (scarta Marco e Gabriella).', color: 'purple' },
-                            { id: 'wh-ob', code: 'ORDER BY totale DESC', role: 'Step 8 · Ordinamento', description: 'Ordina i bucket ammessi dal totale più alto al più basso.', color: 'sky' },
-                        ],
-                        suffix: ';',
-                    },
-                ],
-                frames: [
-                    {
-                        badge: 'Step 1 · WHERE elimina 2 righe singole PRIMA dei bucket',
-                        caption:
-                            "Allo Step 3, WHERE stato = 'completato' elimina le righe #4 (Software 2500 annullato) e #8 (Servizi 500 annullato). Solo le 6 righe superstiti entrano nel GROUP BY.",
-                        commandSql:
-                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria;",
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 3, clause: 'WHERE', badge: '6 ok (-2)', status: 'highlight' },
-                                { step: 4, clause: 'GROUP BY', badge: '3 bucket', status: 'active' },
-                                { step: 5, clause: 'Aggregazioni', badge: 'COUNT, SUM', status: 'active' },
-                            ],
-                            inputStage: {
-                                title: "Step 3 · WHERE stato = 'completato'",
-                                filterBadge: '2 righe scartate prima del GROUP BY',
-                                columns: ['id', 'categoria', 'importo', 'stato'],
-                                rows: [
-                                    { id: '1', status: 'kept', badge: 'Passa', cells: { id: '1', categoria: 'Software', importo: '1200', stato: 'completato' } },
-                                    { id: '2', status: 'kept', badge: 'Passa', cells: { id: '2', categoria: 'Software', importo: '1800', stato: 'completato' } },
-                                    { id: '3', status: 'kept', badge: 'Passa', cells: { id: '3', categoria: 'Software', importo: '900', stato: 'completato' } },
-                                    { id: '4', status: 'excluded', badge: 'Scartata', cells: { id: '4', categoria: 'Software', importo: '2500', stato: 'annullato' } },
-                                    { id: '5', status: 'kept', badge: 'Passa', cells: { id: '5', categoria: 'Hardware', importo: '400', stato: 'completato' } },
-                                    { id: '6', status: 'kept', badge: 'Passa', cells: { id: '6', categoria: 'Hardware', importo: '600', stato: 'completato' } },
-                                    { id: '7', status: 'kept', badge: 'Passa', cells: { id: '7', categoria: 'Servizi', importo: '300', stato: 'completato' } },
-                                    { id: '8', status: 'excluded', badge: 'Scartata', cells: { id: '8', categoria: 'Servizi', importo: '500', stato: 'annullato' } },
-                                ],
-                            },
-                            note: 'Osserva l’impatto: grazie a WHERE, la somma di Software scende da 6400 a 3900 (escludendo i 2500 annullati).',
-                        },
-                    },
-                    {
-                        badge: 'Step 2 · HAVING elimina il bucket intero "Servizi" DOPO COUNT(*)',
-                        caption:
-                            'Dopo aver formato i 3 bucket dalle 6 righe completate, HAVING COUNT(*) >= 2 valuta il conteggio di ogni gruppo: Software (3) e Hardware (2) passano, mentre l’intero bucket Servizi (1) viene scartato.',
-                        commandSql:
-                            "SELECT categoria, COUNT(*) AS num_vendite, SUM(importo) AS totale FROM vendite WHERE stato = 'completato' GROUP BY categoria HAVING COUNT(*) >= 2;",
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 3, clause: 'WHERE', badge: '6 ok (-2)', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', badge: '3 bucket', status: 'active' },
-                                { step: 5, clause: 'Aggregazioni', badge: 'COUNT, SUM', status: 'active' },
-                                { step: 6, clause: 'HAVING', badge: '2 ok (-1)', status: 'highlight' },
-                                { step: 7, clause: 'SELECT', badge: '2 righe', status: 'active' },
-                            ],
-                            bucketsStage: {
-                                title: 'Step 4–6 · Bucket dopo WHERE + filtro HAVING',
-                                havingBadge: 'HAVING COUNT(*) >= 2',
-                                buckets: [
-                                    {
-                                        id: 'h-sw',
-                                        keyLabel: "categoria = 'Software'",
-                                        rows: [
-                                            { id: '1', text: '#1 · 1200.00' },
-                                            { id: '2', text: '#2 · 1800.00' },
-                                            { id: '3', text: '#3 · 900.00' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '3', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '3900', accent: 'sky' },
-                                        ],
-                                        status: 'accepted',
-                                        statusBadge: 'Ammesso (3 >= 2)',
-                                    },
-                                    {
-                                        id: 'h-hw',
-                                        keyLabel: "categoria = 'Hardware'",
-                                        rows: [
-                                            { id: '5', text: '#5 · 400.00' },
-                                            { id: '6', text: '#6 · 600.00' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '2', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '1000', accent: 'sky' },
-                                        ],
-                                        status: 'accepted',
-                                        statusBadge: 'Ammesso (2 >= 2)',
-                                    },
-                                    {
-                                        id: 'h-sv',
-                                        keyLabel: "categoria = 'Servizi'",
-                                        rows: [{ id: '7', text: '#7 · 300.00' }],
-                                        aggregates: [
-                                            { label: 'COUNT(*)', value: '1', accent: 'emerald' },
-                                            { label: 'SUM(importo)', value: '300', accent: 'sky' },
-                                        ],
-                                        status: 'rejected',
-                                        statusBadge: 'Scartato da HAVING (1 < 2)',
-                                    },
-                                ],
-                            },
-                            outputTitle: 'Risultato finale (2 categorie ammesse)',
-                            outputColumns: ['categoria', 'num_vendite', 'totale'],
-                            outputRows: [
-                                { categoria: 'Software', num_vendite: '3', totale: '3900.00' },
-                                { categoria: 'Hardware', num_vendite: '2', totale: '1000.00' },
-                            ],
-                        },
-                    },
-                    {
-                        badge: 'Step 3 · Pipeline Completa con JOIN + WHERE + GROUP BY + HAVING + ORDER BY',
-                        caption:
-                            'Unendo vendite e agenti allo Step 2, filtrando stato = "completato" allo Step 3 e raggruppando per agente (a.nome), solo Claudia (2100) e Damiano (1600) superano HAVING SUM(v.importo) >= 1000.',
-                        commandSql:
-                            "SELECT a.nome AS agente, SUM(v.importo) AS totale, AVG(v.importo) AS media FROM vendite v INNER JOIN agenti a ON v.agente_id = a.id WHERE v.stato = 'completato' GROUP BY a.nome HAVING SUM(v.importo) >= 1000 ORDER BY totale DESC;",
-                        scene: {
-                            kind: 'execution-pipeline',
-                            pipelineSteps: [
-                                { step: 1, clause: 'FROM', badge: '8 righe', status: 'active' },
-                                { step: 2, clause: 'JOIN', badge: 'vendite ⋈ agenti', status: 'active' },
-                                { step: 3, clause: 'WHERE', badge: '6 ok (-2)', status: 'active' },
-                                { step: 4, clause: 'GROUP BY', badge: '4 bucket', status: 'active' },
-                                { step: 5, clause: 'Aggregazioni', badge: 'SUM, AVG', status: 'active' },
-                                { step: 6, clause: 'HAVING', badge: '2 ok (-2)', status: 'highlight' },
-                                { step: 7, clause: 'SELECT', badge: '2 righe', status: 'active' },
-                                { step: 8, clause: 'ORDER BY', badge: 'totale DESC', status: 'highlight' },
-                            ],
-                            bucketsStage: {
-                                title: 'Bucket per agente (a.nome) dopo JOIN e WHERE',
-                                havingBadge: 'HAVING SUM(v.importo) >= 1000',
-                                buckets: [
-                                    {
-                                        id: 'ag-cl',
-                                        keyLabel: "a.nome = 'Claudia'",
-                                        rows: [
-                                            { id: '2', text: 'Software · 1800.00' },
-                                            { id: '7', text: 'Servizi · 300.00' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'SUM', value: '2100', accent: 'sky' },
-                                            { label: 'AVG', value: '1050', accent: 'purple' },
-                                        ],
-                                        status: 'accepted',
-                                        statusBadge: 'Ammesso',
-                                    },
-                                    {
-                                        id: 'ag-da',
-                                        keyLabel: "a.nome = 'Damiano'",
-                                        rows: [
-                                            { id: '1', text: 'Software · 1200.00' },
-                                            { id: '5', text: 'Hardware · 400.00' },
-                                        ],
-                                        aggregates: [
-                                            { label: 'SUM', value: '1600', accent: 'sky' },
-                                            { label: 'AVG', value: '800', accent: 'purple' },
-                                        ],
-                                        status: 'accepted',
-                                        statusBadge: 'Ammesso',
-                                    },
-                                    {
-                                        id: 'ag-ma',
-                                        keyLabel: "a.nome = 'Marco'",
-                                        rows: [{ id: '3', text: 'Software · 900.00' }],
-                                        aggregates: [
-                                            { label: 'SUM', value: '900', accent: 'sky' },
-                                            { label: 'AVG', value: '900', accent: 'purple' },
-                                        ],
-                                        status: 'rejected',
-                                        statusBadge: 'Scartato da HAVING',
-                                    },
-                                    {
-                                        id: 'ag-ga',
-                                        keyLabel: "a.nome = 'Gabriella'",
-                                        rows: [{ id: '6', text: 'Hardware · 600.00' }],
-                                        aggregates: [
-                                            { label: 'SUM', value: '600', accent: 'sky' },
-                                            { label: 'AVG', value: '600', accent: 'purple' },
-                                        ],
-                                        status: 'rejected',
-                                        statusBadge: 'Scartato da HAVING',
-                                    },
-                                ],
-                            },
-                            outputTitle: 'Risultato finale ordinato per totale decrescente',
-                            outputBadges: ['Ordinato (ORDER BY totale DESC)'],
-                            outputColumns: ['agente', 'totale', 'media'],
-                            outputRows: [
-                                { agente: 'Claudia', totale: '2100.00', media: '1050.00' },
-                                { agente: 'Damiano', totale: '1600.00', media: '800.00' },
+                            goldenRules: [
+                                {
+                                    id: 'rule-where',
+                                    title: 'WHERE gira prima di GROUP BY e SELECT',
+                                    example: 'WHERE COUNT(*) >= 2  ✗   ·   WHERE totale > 1000  ✗',
+                                    valid: false,
+                                    explanation:
+                                        'In questa fase i gruppi non esistono ancora e gli alias AS non sono stati creati: per filtrare aggregazioni usa HAVING.',
+                                },
+                                {
+                                    id: 'rule-orderby',
+                                    title: 'ORDER BY gira dopo SELECT',
+                                    example: 'ORDER BY totale DESC  ✓',
+                                    valid: true,
+                                    explanation:
+                                        'SELECT ha già calcolato le colonne e creato gli alias AS, quindi ORDER BY li riconosce e può ordinare subito per "totale".',
+                                },
                             ],
                         },
                     },
@@ -4594,23 +4670,23 @@ export const LESSONS_BY_CONCEPT_ID: Record<string, LessonContent> = {
         ],
         summaryItems: [
             {
-                command: 'FROM → JOIN → WHERE → GROUP BY → Aggregazioni → HAVING → SELECT → ORDER BY → LIMIT',
-                effect: 'Ordine reale con cui PostgreSQL esegue sempre una query (SELECT è scritta per 1ª ma eseguita per 7ª).',
-            },
-            {
                 command: 'COUNT(*), COUNT(col), SUM, AVG, MIN, MAX',
-                effect: 'Funzioni di aggregazione che sintetizzano un gruppo di righe; solo COUNT(*) include i NULL.',
+                effect: 'Riassumono molte righe in un solo numero; solo COUNT(*) include le celle NULL.',
             },
             {
-                command: 'GROUP BY col1, ...',
-                effect: 'Smista le righe in bucket distinti. Ogni colonna non aggregata della SELECT deve comparire qui (altrimenti SQLSTATE 42803).',
+                command: 'GROUP BY colonna',
+                effect: 'Smista le righe in bucket separati. Ogni colonna non aggregata della SELECT deve comparire qui (altrimenti SQLSTATE 42803).',
             },
             {
                 command: 'WHERE vs HAVING',
-                effect: 'WHERE filtra singole righe PRIMA dei bucket (Step 3); HAVING filtra interi bucket DOPO le aggregazioni (Step 6).',
+                effect: 'WHERE filtra singole righe PRIMA dei bucket; HAVING filtra interi bucket DOPO COUNT, SUM o AVG.',
+            },
+            {
+                command: 'FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT',
+                effect: 'Ordine reale di esecuzione in PostgreSQL (ecco perché gli alias SELECT funzionano in ORDER BY ma non in WHERE).',
             },
         ],
         goldenRule:
-            'Ricorda sempre la doppia barriera: usa WHERE (Step 3) per scartare righe singole prima del raggruppamento e HAVING (Step 6) per scartare bucket interi dopo COUNT, SUM o AVG; ogni colonna nella SELECT fuori dalle aggregazioni deve stare nel GROUP BY.',
+            'Pensa in 3 passi: filtra le singole righe con WHERE, crea i bucket e calcola le aggregazioni con GROUP BY, poi filtra i bucket finiti con HAVING.',
     },
 }

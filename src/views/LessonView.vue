@@ -34,13 +34,21 @@ const lesson = computed<LessonContent | null>(() => {
 	return LESSONS_BY_CONCEPT_ID[dbStore.activeConcept.id] ?? null;
 });
 
+const safeConceptIdx = computed(() => {
+	const total = lesson.value?.concepts.length ?? 0;
+	if (total === 0) return 0;
+	return Math.min(Math.max(0, activeConceptIdx.value), total - 1);
+});
+
 const currentConcept = computed<LessonConcept | null>(() => {
 	if (!lesson.value) return null;
-	return (
-		lesson.value.concepts[activeConceptIdx.value] ??
-		lesson.value.concepts[0] ??
-		null
-	);
+	return lesson.value.concepts[safeConceptIdx.value] ?? null;
+});
+
+const safeFrameIdx = computed(() => {
+	const total = currentConcept.value?.frames.length ?? 0;
+	if (total === 0) return 0;
+	return Math.min(Math.max(0, activeFrameIdx.value), total - 1);
 });
 
 const allTokensInConcept = computed<AnatomyToken[]>(() => {
@@ -74,25 +82,37 @@ watch(activeConceptIdx, () => {
 });
 
 const selectConcept = (idx: number) => {
-	activeConceptIdx.value = idx;
+	if (!lesson.value) return;
+	const clamped = Math.min(
+		Math.max(0, idx),
+		Math.max(0, lesson.value.concepts.length - 1),
+	);
+	activeConceptIdx.value = clamped;
+	activeFrameIdx.value = 0;
+	selectedTokenId.value = null;
 };
 
 const goNextConcept = () => {
 	if (!lesson.value) return;
-	if (activeConceptIdx.value < lesson.value.concepts.length - 1) {
-		activeConceptIdx.value++;
+	if (safeConceptIdx.value < lesson.value.concepts.length - 1) {
+		activeConceptIdx.value = safeConceptIdx.value + 1;
+		activeFrameIdx.value = 0;
+		selectedTokenId.value = null;
 	} else {
 		summaryRef.value?.scrollIntoView({ behavior: "smooth" });
 	}
 };
 
 const goPrevConcept = () => {
-	if (activeConceptIdx.value > 0) {
-		activeConceptIdx.value--;
+	if (safeConceptIdx.value > 0) {
+		activeConceptIdx.value = safeConceptIdx.value - 1;
+		activeFrameIdx.value = 0;
+		selectedTokenId.value = null;
 	}
 };
 
 const handleKeydown = (e: KeyboardEvent) => {
+	if (e.altKey || e.ctrlKey || e.metaKey) return;
 	const target = e.target as HTMLElement | null;
 	if (
 		target &&
@@ -106,11 +126,11 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 	if (
 		e.key === "ArrowRight" &&
-		activeFrameIdx.value < currentConcept.value.frames.length - 1
+		safeFrameIdx.value < currentConcept.value.frames.length - 1
 	) {
-		activeFrameIdx.value++;
-	} else if (e.key === "ArrowLeft" && activeFrameIdx.value > 0) {
-		activeFrameIdx.value--;
+		activeFrameIdx.value = safeFrameIdx.value + 1;
+	} else if (e.key === "ArrowLeft" && safeFrameIdx.value > 0) {
+		activeFrameIdx.value = safeFrameIdx.value - 1;
 	}
 };
 
@@ -186,7 +206,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						@click="selectConcept(idx)"
 						class="shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-mono font-semibold border transition-all cursor-pointer"
 						:class="
-							idx === activeConceptIdx
+							idx === safeConceptIdx
 								? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
 								: 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:border-emerald-400 dark:hover:border-emerald-700'
 						"
@@ -194,7 +214,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						<span
 							class="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center"
 							:class="
-								idx === activeConceptIdx
+								idx === safeConceptIdx
 									? 'bg-white/20 text-white'
 									: 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
 							"
@@ -322,8 +342,10 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						</div>
 
 						<ConceptWhiteboard
+							:key="`${lesson.conceptId}:${currentConcept.id}`"
 							:frames="currentConcept.frames"
-							v-model:frame-index="activeFrameIdx"
+							:frame-index="safeFrameIdx"
+							@update:frame-index="activeFrameIdx = $event"
 						/>
 					</div>
 
@@ -333,7 +355,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 					>
 						<button
 							@click="goPrevConcept"
-							:disabled="activeConceptIdx === 0"
+							:disabled="safeConceptIdx === 0"
 							class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
 						>
 							<ArrowLeft :size="14" />
@@ -346,14 +368,14 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						>
 							<template
 								v-if="
-									activeConceptIdx <
+									safeConceptIdx <
 									lesson.concepts.length - 1
 								"
 							>
 								<span
 									>Prossimo:
 									{{
-										lesson.concepts[activeConceptIdx + 1]
+										lesson.concepts[safeConceptIdx + 1]
 											?.label
 									}}</span
 								>
