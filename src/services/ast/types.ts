@@ -69,7 +69,11 @@ export interface QueryMetadata {
     groupByAnalysis: GroupByAnalysis | null
 }
 
+export type AstErrorKind = 'emptyQuery' | 'noValidStatement' | 'syntaxError'
+
 export interface AstAnalysisResult {
     meta: QueryMetadata | null
     error: string | null
+    errorKind?: AstErrorKind
+    rawErrorMessage?: string
 }

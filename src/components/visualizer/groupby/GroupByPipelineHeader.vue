@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import {
 	ArrowLeftRight,
 	ArrowRight,
@@ -11,7 +12,8 @@ import {
 	RotateCcw,
 	X,
 } from "lucide-vue-next";
-import { ORDER_COMPARISON_ROWS } from "./formatters";
+import { useI18n } from "vue-i18n";
+import { getOrderComparisonRows } from "./formatters";
 import type {
 	AstClauseChip,
 	GroupByPipelineError,
@@ -43,6 +45,9 @@ const emit = defineEmits<{
 	(e: "close-order-comparison"): void;
 	(e: "jump-stage", stageId: PipelineStageId, active: boolean): void;
 }>();
+
+const { t } = useI18n();
+const orderComparisonRows = computed(() => getOrderComparisonRows());
 </script>
 
 <template>
@@ -57,7 +62,7 @@ const emit = defineEmits<{
 				<h3
 					class="text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200"
 				>
-					Ordine Reale di Esecuzione
+					{{ t("visualizers.groupby.execOrderTitle") }}
 				</h3>
 				<span
 					v-if="joinSummary"
@@ -87,8 +92,8 @@ const emit = defineEmits<{
 						"
 						:title="
 							isPlaying
-								? 'Metti in pausa la sequenza'
-								: 'Anima passo-passo i dati reali della query'
+								? t('visualizers.groupby.pauseTooltip')
+								: t('visualizers.groupby.playTooltip')
 						"
 					>
 						<Pause v-if="isPlaying" :size="11" />
@@ -97,10 +102,10 @@ const emit = defineEmits<{
 						<span>
 							{{
 								isPlaying
-									? "Pausa"
+									? t("visualizers.groupby.pause")
 									: hasFinishedPlayback
-										? "Rivedi"
-										: "Anima"
+										? t("common.replay")
+										: t("visualizers.groupby.play")
 							}}
 						</span>
 					</button>
@@ -112,7 +117,10 @@ const emit = defineEmits<{
 							type="button"
 							@click="emit('step-prev')"
 							:disabled="!canStepPrev"
-							title="Passo precedente"
+							:title="t('visualizers.groupby.prevStepTooltip')"
+							:aria-label="
+								t('visualizers.groupby.prevStepTooltip')
+							"
 							class="px-1.5 py-1 text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
 						>
 							<ChevronLeft :size="13" />
@@ -121,7 +129,10 @@ const emit = defineEmits<{
 							type="button"
 							@click="emit('step-next')"
 							:disabled="!canStepNext"
-							title="Passo successivo"
+							:title="t('visualizers.groupby.nextStepTooltip')"
+							:aria-label="
+								t('visualizers.groupby.nextStepTooltip')
+							"
 							class="px-1.5 py-1 border-l border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
 						>
 							<ChevronRight :size="13" />
@@ -132,11 +143,11 @@ const emit = defineEmits<{
 						v-if="isPlayerActive"
 						type="button"
 						@click="emit('exit-player')"
-						title="Torna alla vista panoramica completa"
+						:title="t('visualizers.groupby.fullViewTooltip')"
 						class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
 					>
 						<LayoutGrid :size="11" />
-						<span>Vista completa</span>
+						<span>{{ t("visualizers.groupby.fullView") }}</span>
 					</button>
 				</template>
 
@@ -151,8 +162,12 @@ const emit = defineEmits<{
 					"
 				>
 					<ArrowLeftRight :size="11" />
-					<span class="hidden sm:inline">Scrittura vs esecuzione</span>
-					<span class="sm:hidden">Ordine</span>
+					<span class="hidden sm:inline">{{
+						t("visualizers.groupby.writeVsExec")
+					}}</span>
+					<span class="sm:hidden">{{
+						t("visualizers.groupby.orderShort")
+					}}</span>
 				</button>
 			</div>
 		</div>
@@ -167,10 +182,18 @@ const emit = defineEmits<{
 						:disabled="!node.active || Boolean(pipelineError)"
 						:title="
 							node.blocked
-								? `Errore alla fase ${node.label}`
+								? t('visualizers.groupby.nodeTooltips.blocked', {
+										label: node.label,
+									})
 								: node.active
-									? `Clicca per saltare a Step ${node.step} (${node.label})`
-									: `Clausola ${node.label} non presente in questa query`
+									? t('visualizers.groupby.nodeTooltips.active', {
+											step: node.step,
+											label: node.label,
+										})
+									: t(
+											'visualizers.groupby.nodeTooltips.inactive',
+											{ label: node.label },
+										)
 						"
 						class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-left transition-all"
 						:class="[
@@ -236,7 +259,7 @@ const emit = defineEmits<{
 				<span
 					class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mr-0.5 shrink-0"
 				>
-					Clausole SQL:
+					{{ t("visualizers.groupby.sqlClauses") }}
 				</span>
 				<button
 					v-for="chip in astClauseChips"
@@ -252,7 +275,12 @@ const emit = defineEmits<{
 								? 'bg-emerald-600 border-emerald-600 text-white font-semibold cursor-pointer'
 								: 'bg-gray-50 dark:bg-gray-950/70 border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer',
 					]"
-					:title="`Clausola ${chip.clause} — eseguita allo Step ${chip.execStep}`"
+					:title="
+						t('visualizers.groupby.clauseTooltip', {
+							clause: chip.clause,
+							step: chip.execStep,
+						})
+					"
 				>
 					<span class="font-bold opacity-90">{{ chip.badge }}</span>
 					<span class="font-bold shrink-0">{{ chip.clause }}</span>
@@ -270,14 +298,16 @@ const emit = defineEmits<{
 		>
 			<div class="flex items-center justify-between gap-2">
 				<p class="text-xs font-semibold text-amber-800 dark:text-amber-200">
-					Confronto rapido: scrivi <code class="font-mono">SELECT</code> per 1ª,
-					ma PostgreSQL la esegue per 7ª.
+					{{ t("visualizers.groupby.orderCompareBannerPrefix") }}
+					<code class="font-mono">SELECT</code>
+					{{ t("visualizers.groupby.orderCompareBannerMid") }}
 				</p>
 				<button
 					type="button"
 					@click="emit('close-order-comparison')"
 					class="text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-200 cursor-pointer"
-					title="Chiudi confronto"
+					:title="t('visualizers.groupby.closeCompareTooltip')"
+					:aria-label="t('visualizers.groupby.closeCompareTooltip')"
 				>
 					<X :size="14" />
 				</button>
@@ -285,7 +315,7 @@ const emit = defineEmits<{
 
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
 				<div
-					v-for="item in ORDER_COMPARISON_ROWS"
+					v-for="item in orderComparisonRows"
 					:key="item.clause"
 					class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-amber-200/60 dark:border-amber-800/40 text-[11px]"
 				>
@@ -293,7 +323,11 @@ const emit = defineEmits<{
 						<span
 							class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 font-mono text-[10px] text-gray-500 dark:text-gray-400 shrink-0"
 						>
-							Scritta #{{ item.written }}
+							{{
+								t("visualizers.groupby.writtenRank", {
+									rank: item.written,
+								})
+							}}
 						</span>
 						<span
 							class="font-mono font-bold text-gray-800 dark:text-gray-100 shrink-0"
@@ -312,7 +346,7 @@ const emit = defineEmits<{
 								: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
 						"
 					>
-						Step {{ item.exec }}
+						{{ t("common.stepNum", { step: item.exec }) }}
 					</span>
 				</div>
 			</div>

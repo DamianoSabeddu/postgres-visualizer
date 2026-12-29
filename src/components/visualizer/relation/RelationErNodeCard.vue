@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Key, Link2, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { TableColumnSchema } from "../../../services/db";
 
 defineProps<{
@@ -14,6 +15,8 @@ defineProps<{
 const emit = defineEmits<{
 	(e: "hover-node", tableName: string | null): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -77,10 +80,10 @@ const emit = defineEmits<{
 			>
 				{{
 					variant === "parent"
-						? "Padre"
+						? t("common.parentRole")
 						: variant === "junction"
-							? "Ponte M:N"
-							: "Figlia"
+							? t("common.junctionRole")
+							: t("common.childRole")
 				}}
 			</span>
 		</div>

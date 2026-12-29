@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowUpRight, Sparkles, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { formatCellValue } from "./formatters";
 
 defineProps<{
@@ -16,6 +17,8 @@ defineProps<{
 const emit = defineEmits<{
 	(e: "switch-panel", panel: "data" | "schema"): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -60,13 +63,17 @@ const emit = defineEmits<{
 				class="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200"
 			>
 				<Table :size="13" class="text-emerald-500" />
-				<span>Risultato reale PGlite</span>
+				<span>{{ t("visualizers.groupby.realPgliteResult") }}</span>
 			</span>
 			<span
 				class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 			>
 				{{ queryResult.length }}
-				{{ queryResult.length === 1 ? "riga" : "righe" }}
+				{{
+					queryResult.length === 1
+						? t("common.row")
+						: t("common.rows")
+				}}
 			</span>
 		</div>
 		<div class="overflow-x-auto">

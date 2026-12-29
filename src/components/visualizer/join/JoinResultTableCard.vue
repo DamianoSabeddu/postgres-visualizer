@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { JoinType } from "../../../services/ast";
 import { getResultRowClass } from "./joinModel";
 import type { SpotlightFocus, SpotlightSets } from "./types";
@@ -15,6 +16,8 @@ const emit = defineEmits<{
 	(e: "hover-focus", focus: SpotlightFocus | null): void;
 	(e: "toggle-pin", focus: SpotlightFocus): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -28,13 +31,17 @@ const emit = defineEmits<{
 				class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200"
 			>
 				<Table :size="13" class="text-emerald-500" />
-				<span>Risultato Live (PostgreSQL)</span>
+				<span>{{ t("visualizers.join.liveResultTitle") }}</span>
 			</span>
 			<span
 				class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 			>
 				{{ queryResult.length }}
-				{{ queryResult.length === 1 ? "riga" : "righe" }}
+				{{
+					queryResult.length === 1
+						? t("common.row")
+						: t("common.rows")
+				}}
 			</span>
 		</div>
 
@@ -93,7 +100,7 @@ const emit = defineEmits<{
 			v-else
 			class="p-6 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			Nessuna riga restituita da questa query.
+			{{ t("visualizers.join.noRowsReturned") }}
 		</div>
 	</div>
 </template>

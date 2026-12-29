@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ArrowDown, Key, Link2, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	JoinMatchEdge,
 	JoinMatchNullIndicator,
@@ -38,6 +39,8 @@ const props = defineProps<{
 	reducedMotion: boolean;
 	recomputeTick: number;
 }>();
+
+const { t } = useI18n();
 
 const joinStageRef = ref<HTMLElement | null>(null);
 const computedJoinEdges = ref<ComputedJoinMatchEdge[]>([]);
@@ -572,7 +575,9 @@ const joinSides = computed(() => [
 				<span
 					class="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-200"
 				>
-					{{ scene.outputTitle || "Risultato JOIN" }}
+					{{
+						scene.outputTitle || t("whiteboard.joinResultFallback")
+					}}
 				</span>
 			</div>
 			<div class="overflow-x-auto">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ShieldAlert, ShieldCheck } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { WhiteboardScene } from "../../../../curriculum/types";
 
 type ConstraintGateSceneData = Extract<
@@ -10,6 +11,8 @@ type ConstraintGateSceneData = Extract<
 defineProps<{
 	scene: ConstraintGateSceneData;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -21,7 +24,7 @@ defineProps<{
 			<p
 				class="text-[10px] uppercase tracking-wider font-semibold text-gray-400 dark:text-gray-500 mb-2"
 			>
-				Riga in ingresso
+				{{ t("whiteboard.incomingRow") }}
 			</p>
 			<div class="flex flex-wrap gap-2">
 				<div
@@ -89,8 +92,10 @@ defineProps<{
 					>
 						{{
 							scene.verdict === "pass"
-								? "APPROVATO"
-								: `BLOCCATO · SQLSTATE ${scene.sqlState || ""}`
+								? t("common.approved")
+								: t("whiteboard.blockedWithSqlState", {
+										code: scene.sqlState || "",
+									})
 						}}
 					</span>
 				</div>
@@ -108,11 +113,19 @@ defineProps<{
 				class="px-3.5 py-1.5 bg-gray-100/80 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-[11px] font-mono"
 			>
 				<span class="font-bold text-gray-700 dark:text-gray-200">
-					Tabella {{ scene.tableName }}
+					{{
+						t("whiteboard.tableHeading", {
+							name: scene.tableName,
+						})
+					}}
 				</span>
 				<span class="text-gray-400 dark:text-gray-500">
 					{{ scene.existingRows.length }}
-					{{ scene.existingRows.length === 1 ? "riga" : "righe" }}
+					{{
+						scene.existingRows.length === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 
@@ -162,7 +175,7 @@ defineProps<{
 				v-else
 				class="px-4 py-3 text-center font-mono text-[11px] text-gray-400 dark:text-gray-500"
 			>
-				Tabella ancora vuota (0 righe salvate).
+				{{ t("whiteboard.tableStillEmpty") }}
 			</div>
 		</div>
 	</div>

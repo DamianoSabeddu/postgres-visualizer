@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link2, ShieldAlert } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { ForeignKeyRelation } from "../../../services/db";
 import type { DbErrorInfo } from "../../../store/useDbStore";
 import { formatRelationSignature } from "./relationModel";
@@ -8,6 +9,8 @@ defineProps<{
 	lastError: DbErrorInfo;
 	blockedRelation: ForeignKeyRelation | null;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -20,8 +23,11 @@ defineProps<{
 			>
 				<ShieldAlert :size="15" class="shrink-0 animate-pulse" />
 				<span>
-					Integrità Referenziale: operazione bloccata (SQLSTATE
-					{{ lastError.code }})
+					{{
+						t("visualizers.relation.fkErrorBannerTitle", {
+							code: lastError.code ?? "",
+						})
+					}}
 				</span>
 			</div>
 			<span
@@ -50,7 +56,11 @@ defineProps<{
 			v-if="lastError.detail"
 			class="text-[11px] font-mono text-red-700/85 dark:text-red-300/85"
 		>
-			Dettaglio PostgreSQL: {{ lastError.detail }}
+			{{
+				t("visualizers.relation.postgresDetail", {
+					detail: lastError.detail,
+				})
+			}}
 		</p>
 	</div>
 </template>

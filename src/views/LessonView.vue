@@ -10,9 +10,11 @@ import {
 	CheckCircle2,
 	MousePointerClick,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
+import { useLocale } from "../composables/useLocale";
 import { useDbStore } from "../store/useDbStore";
 import {
-	LESSONS_BY_CONCEPT_ID,
+	getLessonByConceptId,
 	type LessonContent,
 	type LessonConcept,
 	type AnatomyToken,
@@ -23,6 +25,8 @@ const emit = defineEmits<{
 	(e: "start-lab"): void;
 }>();
 
+const { t } = useI18n();
+const { locale } = useLocale();
 const dbStore = useDbStore();
 
 const activeConceptIdx = ref(0);
@@ -31,7 +35,7 @@ const selectedTokenId = ref<string | null>(null);
 const summaryRef = ref<HTMLElement | null>(null);
 
 const lesson = computed<LessonContent | null>(() => {
-	return LESSONS_BY_CONCEPT_ID[dbStore.activeConcept.id] ?? null;
+	return getLessonByConceptId(dbStore.activeConcept.id, locale.value) ?? null;
 });
 
 const safeConceptIdx = computed(() => {
@@ -180,7 +184,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						@click="emit('start-lab')"
 						class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
 					>
-						<span>Salta direttamente al Laboratorio</span>
+						<span>{{ t("lesson.skipToLab") }}</span>
 						<ArrowRight :size="13" />
 					</button>
 				</div>
@@ -258,10 +262,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 								class="inline-flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500"
 							>
 								<MousePointerClick :size="12" />
-								<span
-									>Clicca un blocco per capire a cosa
-									serve</span
-								>
+								<span>{{ t("lesson.anatomyHint") }}</span>
 							</span>
 						</div>
 
@@ -332,12 +333,12 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 							<span
 								class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
 							>
-								Visualizzazione Passo-Passo
+								{{ t("lesson.whiteboardTitle") }}
 							</span>
 							<span
 								class="text-[11px] font-mono text-gray-400 dark:text-gray-500"
 							>
-								Usa ← / → per scorrere
+								{{ t("lesson.keyboardHint") }}
 							</span>
 						</div>
 
@@ -359,7 +360,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 							class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
 						>
 							<ArrowLeft :size="14" />
-							<span>Concetto precedente</span>
+							<span>{{ t("lesson.prevConcept") }}</span>
 						</button>
 
 						<button
@@ -372,17 +373,17 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 									lesson.concepts.length - 1
 								"
 							>
-								<span
-									>Prossimo:
-									{{
-										lesson.concepts[safeConceptIdx + 1]
-											?.label
-									}}</span
-								>
+								<span>{{
+									t("lesson.nextConcept", {
+										label:
+											lesson.concepts[safeConceptIdx + 1]
+												?.label ?? "",
+									})
+								}}</span>
 								<ArrowRight :size="14" />
 							</template>
 							<template v-else>
-								<span>Vai al Riassunto</span>
+								<span>{{ t("lesson.goToSummary") }}</span>
 								<ArrowDown :size="14" />
 							</template>
 						</button>
@@ -396,7 +397,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 					class="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2"
 				>
 					<CheckCircle2 :size="17" class="text-emerald-500" />
-					<span>Riassunto della Lezione</span>
+					<span>{{ t("lesson.summaryTitle") }}</span>
 				</h2>
 
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -430,7 +431,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 						<p
 							class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400"
 						>
-							Regola d’oro
+							{{ t("lesson.goldenRuleTitle") }}
 						</p>
 						<p
 							class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed"
@@ -449,15 +450,18 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 					<h3
 						class="text-base font-bold text-gray-900 dark:text-white"
 					>
-						Pronto a mettere le mani su PostgreSQL?
+						{{ t("lesson.ctaTitle") }}
 					</h3>
 					<p class="text-xs text-gray-600 dark:text-gray-300">
-						Il database PGlite è già pronto con il dataset
+						{{ t("lesson.ctaBodyPrefix") }}
 						<strong>{{
 							dbStore.activeConcept.defaultTable
 						}}</strong>
-						e {{ dbStore.activeConcept.challenges.length }} sfide
-						guidate.
+						{{
+							t("lesson.ctaBodySuffix", {
+								count: dbStore.activeConcept.challenges.length,
+							})
+						}}
 					</p>
 				</div>
 
@@ -465,7 +469,7 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 					@click="emit('start-lab')"
 					class="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-colors cursor-pointer"
 				>
-					<span>Apri Laboratorio Pratico</span>
+					<span>{{ t("lesson.openLab") }}</span>
 					<ArrowRight :size="15" />
 				</button>
 			</section>
@@ -477,13 +481,13 @@ const getTokenClasses = (token: AnatomyToken, isSelected: boolean) => {
 			class="h-full flex flex-col items-center justify-center p-8 text-center gap-4"
 		>
 			<p class="text-sm text-gray-500 dark:text-gray-400">
-				La lezione teorica per questo argomento è in preparazione.
+				{{ t("lesson.fallbackText") }}
 			</p>
 			<button
 				@click="emit('start-lab')"
 				class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
 			>
-				<span>Vai al Laboratorio</span>
+				<span>{{ t("lesson.goToLab") }}</span>
 				<ArrowRight :size="14" />
 			</button>
 		</div>

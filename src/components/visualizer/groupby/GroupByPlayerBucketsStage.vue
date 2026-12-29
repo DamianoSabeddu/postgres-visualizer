@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowUp, CheckCircle2, XCircle } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { formatCellValue, getAggregatePillClass } from "./formatters";
 import type { BucketItem, PlayerPhaseId } from "./types";
 
@@ -19,6 +20,8 @@ defineProps<{
 const emit = defineEmits<{
 	(e: "select-bucket", sig: string): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -31,13 +34,20 @@ const emit = defineEmits<{
 			<span class="inline-flex items-center gap-1.5 font-semibold">
 				<ArrowUp :size="13" class="text-emerald-600 dark:text-emerald-400 shrink-0" />
 				<span>
-					I gruppi ammessi sono stati proiettati nella tabella
-					<strong class="font-mono">Risultato Query (SELECT)</strong> qui sopra.
+					{{ t("visualizers.groupby.player.resultBannerPrefix") }}
+					<strong class="font-mono">{{
+						t("visualizers.groupby.player.resultBannerStrong")
+					}}</strong>
+					{{ t("visualizers.groupby.player.resultBannerSuffix") }}
 				</span>
 			</span>
 			<span class="font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
 				{{ queryResultCount }}
-				{{ queryResultCount === 1 ? "riga finale" : "righe finali" }}
+				{{
+					queryResultCount === 1
+						? t("visualizers.groupby.player.finalRow")
+						: t("visualizers.groupby.player.finalRows")
+				}}
 			</span>
 		</div>
 
@@ -45,8 +55,9 @@ const emit = defineEmits<{
 			v-if="buckets.length === 0"
 			class="py-5 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			Nessuna riga ha superato <code class="font-mono">WHERE</code>: nessun bucket
-			creato.
+			{{ t("visualizers.groupby.player.noBucketPrefix") }}
+			<code class="font-mono">WHERE</code
+			>{{ t("visualizers.groupby.player.noBucketSuffix") }}
 		</p>
 
 		<div
@@ -84,7 +95,11 @@ const emit = defineEmits<{
 						</div>
 						<div class="font-mono text-[10px] text-gray-500 dark:text-gray-400">
 							{{ bucket.rows.length }}
-							{{ bucket.rows.length === 1 ? "riga" : "righe" }}
+							{{
+								bucket.rows.length === 1
+									? t("common.row")
+									: t("common.rows")
+							}}
 						</div>
 					</div>
 
@@ -93,21 +108,21 @@ const emit = defineEmits<{
 							v-if="bIdx >= evaluatedHavingCount"
 							class="px-2 py-0.5 rounded-full font-mono text-[10px] bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500"
 						>
-							Verifica HAVING…
+							{{ t("visualizers.groupby.player.checkingHaving") }}
 						</span>
 						<span
 							v-else-if="bucket.havingStatus === 'accepted'"
 							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0"
 						>
 							<CheckCircle2 :size="11" />
-							Ammesso
+							{{ t("common.accepted") }}
 						</span>
 						<span
 							v-else-if="bucket.havingStatus === 'rejected'"
 							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-800 shrink-0"
 						>
 							<XCircle :size="11" />
-							Scartato
+							{{ t("common.rejected") }}
 						</span>
 					</template>
 				</div>
@@ -118,7 +133,7 @@ const emit = defineEmits<{
 						v-if="bucket.rows.length === 0"
 						class="px-2.5 py-2 rounded-lg border border-dashed border-gray-200 dark:border-gray-800 font-mono text-[10px] text-gray-400 dark:text-gray-500 text-center"
 					>
-						0 righe in ingresso
+						{{ t("visualizers.groupby.player.zeroInputRows") }}
 					</div>
 
 					<div
@@ -178,7 +193,7 @@ const emit = defineEmits<{
 							key="pending"
 							class="font-mono text-[10px] text-gray-400 dark:text-gray-500"
 						>
-							Calcolo aggregazioni…
+							{{ t("visualizers.groupby.player.computingAggs") }}
 						</div>
 					</Transition>
 				</div>

@@ -7,6 +7,7 @@ import {
 	Calculator,
 	Sparkles,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { GroupByAnalysis } from "../../../services/ast";
 import GroupByPlayerBucketsStage from "./GroupByPlayerBucketsStage.vue";
 import GroupByPlayerFlatStage from "./GroupByPlayerFlatStage.vue";
@@ -35,6 +36,7 @@ const emit = defineEmits<{
 	(e: "select-bucket", sig: string): void;
 }>();
 
+const { t } = useI18n();
 const stageRef = ref<HTMLElement | null>(null);
 
 const {
@@ -64,35 +66,62 @@ const phaseMeta = computed(() => {
 			return {
 				icon: Database,
 				badge: props.analysis.hasJoin
-					? "Step 1–2 · FROM + JOIN"
-					: "Step 1 · FROM",
+					? t("visualizers.groupby.player.fromJoinBadge")
+					: t("visualizers.groupby.player.fromBadge"),
 				title: props.analysis.hasJoin
-					? `Caricamento e unione tabelle (${props.analysis.joinSummary})`
-					: `Lettura righe dalla tabella ${props.analysis.fromTable}`,
-				subtitle: `${props.allRows.length} ${props.allRows.length === 1 ? "riga reale caricata" : "righe reali caricate"} da PGlite.`,
+					? t("visualizers.groupby.player.fromJoinTitle", {
+							summary: props.analysis.joinSummary ?? "",
+						})
+					: t("visualizers.groupby.player.fromTitle", {
+							table: props.analysis.fromTable,
+						}),
+				subtitle:
+					props.allRows.length === 1
+						? t("visualizers.groupby.player.loadedRow", {
+								count: props.allRows.length,
+							})
+						: t("visualizers.groupby.player.loadedRows", {
+								count: props.allRows.length,
+							}),
 			};
 		case "where":
 			return {
 				icon: Filter,
-				badge: "Step 3 · WHERE",
-				title: `Scansione righe singole: ${props.analysis.whereSummary || "filtro attivo"}`,
-				subtitle: `${props.passedRows.length} passano ai bucket · ${props.excludedRows.length} scartate subito.`,
+				badge: t("visualizers.groupby.stageTitles.where"),
+				title: t("visualizers.groupby.player.whereTitle", {
+					summary:
+						props.analysis.whereSummary ||
+						t("visualizers.groupby.player.whereFilterActive"),
+				}),
+				subtitle: t("visualizers.groupby.player.whereSubtitle", {
+					passed: props.passedRows.length,
+					excluded: props.excludedRows.length,
+				}),
 			};
 		case "groupby":
 			return {
 				icon: Layers,
-				badge: "Step 4 · GROUP BY",
+				badge: t("visualizers.groupby.stageTitles.groupby"),
 				title:
 					props.analysis.groupByColumns.length > 0
-						? `Smistamento nei bucket reali per ${props.analysis.groupByColumns.join(", ")}`
-						: "Raggruppamento globale (tutta la tabella in 1 bucket)",
-				subtitle: `${props.buckets.length} ${props.buckets.length === 1 ? "bucket creato" : "bucket creati"} dai valori reali trovati.`,
+						? t("visualizers.groupby.player.groupbyTitle", {
+								columns: props.analysis.groupByColumns.join(", "),
+							})
+						: t("visualizers.groupby.player.groupbyGlobalTitle"),
+				subtitle:
+					props.buckets.length === 1
+						? t("visualizers.groupby.player.bucketCreated", {
+								count: props.buckets.length,
+							})
+						: t("visualizers.groupby.player.bucketsCreated", {
+								count: props.buckets.length,
+							}),
 			};
 		case "aggregates":
 			return {
 				icon: Calculator,
-				badge: "Step 5 · Aggregazioni",
-				title: "Calcolo funzioni aggregate dentro ogni bucket",
+				badge: t("visualizers.groupby.stageTitles.aggregates"),
+				title: t("visualizers.groupby.player.aggTitle"),
 				subtitle: props.analysis.aggregates
 					.map((a) => `${a.fn}(${a.distinct ? "DISTINCT " : ""}${a.arg})`)
 					.join(" · "),
@@ -100,17 +129,27 @@ const phaseMeta = computed(() => {
 		case "having":
 			return {
 				icon: Filter,
-				badge: "Step 6 · HAVING",
-				title: `Cancello sui bucket: ${props.analysis.havingSummary || "filtro gruppi"}`,
-				subtitle:
-					"HAVING valuta i risultati aggregati di ogni gruppo dopo Step 5.",
+				badge: t("visualizers.groupby.stageTitles.having"),
+				title: t("visualizers.groupby.player.havingTitle", {
+					summary:
+						props.analysis.havingSummary ||
+						t("visualizers.groupby.player.havingFilterFallback"),
+				}),
+				subtitle: t("visualizers.groupby.player.havingSubtitle"),
 			};
 		case "result":
 			return {
 				icon: Sparkles,
-				badge: "Step 7–9 · SELECT / ORDER BY / LIMIT",
-				title: "Proiezione finale pronta nella tabella Risultato Query",
-				subtitle: `${props.queryResultCount} ${props.queryResultCount === 1 ? "riga restituita" : "righe restituite"} da PostgreSQL.`,
+				badge: t("visualizers.groupby.player.resultBadge"),
+				title: t("visualizers.groupby.player.resultTitle"),
+				subtitle:
+					props.queryResultCount === 1
+						? t("visualizers.groupby.player.returnedRow", {
+								count: props.queryResultCount,
+							})
+						: t("visualizers.groupby.player.returnedRows", {
+								count: props.queryResultCount,
+							}),
 			};
 	}
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Table, Key, Link2, ArrowRight, ArrowLeft } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { ForeignKeyRelation } from "../../../services/db";
 import type { JoinType } from "../../../services/ast";
 import {
@@ -28,6 +29,8 @@ const emit = defineEmits<{
 	(e: "hover-focus", focus: SpotlightFocus | null): void;
 	(e: "toggle-pin", focus: SpotlightFocus): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -63,7 +66,13 @@ const emit = defineEmits<{
 			<span
 				class="shrink-0 text-[10px] font-mono text-gray-400 dark:text-gray-500"
 			>
-				{{ side === "left" ? "Sinistra" : "Destra" }} ({{ rows.length }})
+				{{
+					side === "left"
+						? t("visualizers.join.leftSide", { count: rows.length })
+						: t("visualizers.join.rightSide", {
+								count: rows.length,
+							})
+				}}
 			</span>
 		</div>
 
@@ -100,7 +109,7 @@ const emit = defineEmits<{
 						<th
 							class="px-2 py-1.5 text-[10px] font-semibold text-right text-gray-400 dark:text-gray-500 whitespace-nowrap"
 						>
-							Stato
+							{{ t("common.status") }}
 						</th>
 					</tr>
 				</thead>
@@ -144,14 +153,14 @@ const emit = defineEmits<{
 								v-if="statuses[rowIdx] === 'excluded'"
 								class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-semibold bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
 							>
-								Esclusa
+								{{ t("common.excluded") }}
 							</span>
 							<span
 								v-else-if="statuses[rowIdx] === 'preserved-null'"
 								class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 dark:bg-sky-900/70 text-sky-700 dark:text-sky-300"
 							>
 								<ArrowRight v-if="side === 'left'" :size="9" />
-								<span>NULL</span>
+								<span>{{ t("common.nullValue") }}</span>
 								<ArrowLeft v-if="side === 'right'" :size="9" />
 							</span>
 							<span
@@ -164,7 +173,7 @@ const emit = defineEmits<{
 								v-else
 								class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
 							>
-								Match
+								{{ t("common.match") }}
 							</span>
 						</td>
 					</tr>

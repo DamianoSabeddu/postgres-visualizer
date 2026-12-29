@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { Sparkles, MousePointerClick } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { ForeignKeyRelation, TableSnapshot } from "../../../services/db";
 import type { JoinAnalysis } from "../../../services/ast";
 import type { DbErrorInfo } from "../../../store/useDbStore";
@@ -37,6 +38,8 @@ const props = withDefaults(
 		lastSql: "",
 	},
 );
+
+const { t } = useI18n();
 
 const activeJoinStep = ref(0);
 const hoveredFocus = ref<SpotlightFocus | null>(null);
@@ -203,17 +206,17 @@ const availableDatasetTables = computed(() =>
 						class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gray-600 dark:text-gray-300"
 					>
 						<Sparkles :size="13" class="text-emerald-500" />
-						<span>Matching Riga-per-Riga</span>
+						<span>{{ t("visualizers.join.matchingTitle") }}</span>
 					</span>
 					<span
 						class="inline-flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500"
 					>
 						<MousePointerClick :size="12" />
 						<span v-if="currentStep.type === 'CROSS'">
-							Passa il mouse o clicca una riga sinistra per accendere i suoi archi
+							{{ t("visualizers.join.crossHoverHint") }}
 						</span>
 						<span v-else>
-							Passa il mouse o clicca una riga per evidenziare il collegamento
+							{{ t("visualizers.join.defaultHoverHint") }}
 						</span>
 					</span>
 				</div>

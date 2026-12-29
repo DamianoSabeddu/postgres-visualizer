@@ -8,6 +8,7 @@ import {
 	Filter,
 	GitCommitHorizontal,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { GroupByAnalysis } from "../../../services/ast";
 import { formatCellValue, getAggregatePillClass } from "./pipelineModel";
 import type {
@@ -33,6 +34,8 @@ const emit = defineEmits<{
 	(e: "select-bucket", sig: string): void;
 	(e: "hover-bucket", sig: string | null): void;
 }>();
+
+const { t } = useI18n();
 
 const activeSig = () => props.hoveredBucketSig ?? props.selectedBucketSig;
 
@@ -66,7 +69,8 @@ const summarizeRow = (item: LabeledRow): string => {
 			<div class="flex items-center gap-2 flex-wrap">
 				<Table :size="14" class="text-emerald-600 dark:text-emerald-400 shrink-0" />
 				<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-					Risultato Query (<code class="font-mono">SELECT</code>)
+					{{ t("visualizers.groupby.resultTitlePrefix")
+					}}<code class="font-mono">SELECT</code>)
 				</span>
 				<span
 					v-if="analysis.hasDistinct"
@@ -95,13 +99,17 @@ const summarizeRow = (item: LabeledRow): string => {
 					v-if="queryResult.length > 0"
 					class="hidden sm:inline text-[11px] text-gray-500 dark:text-gray-400"
 				>
-					Clicca una riga per l'origine dei dati
+					{{ t("visualizers.groupby.clickForLineage") }}
 				</span>
 				<span
 					class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 				>
 					{{ queryResult.length }}
-					{{ queryResult.length === 1 ? "riga" : "righe" }}
+					{{
+						queryResult.length === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 		</div>
@@ -111,8 +119,11 @@ const summarizeRow = (item: LabeledRow): string => {
 			v-if="queryResult.length === 0"
 			class="px-4 py-4 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			Nessun gruppo ha superato i filtri: la query ha restituito
-			<strong class="font-mono text-gray-700 dark:text-gray-200">0 righe</strong>.
+			{{ t("visualizers.groupby.zeroGroupsPassed") }}
+			<strong class="font-mono text-gray-700 dark:text-gray-200">{{
+				t("visualizers.groupby.zeroRows")
+			}}</strong
+			>.
 		</div>
 
 		<div v-else class="overflow-x-auto">
@@ -123,7 +134,7 @@ const summarizeRow = (item: LabeledRow): string => {
 					>
 						<th
 							class="w-7 px-2 py-2 text-[10px] font-semibold text-gray-400 dark:text-gray-500"
-							aria-label="Selezione"
+							:aria-label="t('visualizers.groupby.selectionAria')"
 						/>
 						<th
 							v-for="col in resultColumns"
@@ -202,7 +213,7 @@ const summarizeRow = (item: LabeledRow): string => {
 							class="text-emerald-600 dark:text-emerald-400 shrink-0"
 						/>
 						<span class="text-[11px] font-bold text-gray-700 dark:text-gray-200">
-							Origine riga:
+							{{ t("visualizers.groupby.rowOrigin") }}
 						</span>
 						<span
 							class="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/60"
@@ -214,7 +225,7 @@ const summarizeRow = (item: LabeledRow): string => {
 							class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 						>
 							<XCircle :size="10" />
-							Scartato da HAVING
+							{{ t("whiteboard.rejectedByHaving") }}
 						</span>
 					</div>
 
@@ -245,8 +256,8 @@ const summarizeRow = (item: LabeledRow): string => {
 							{{ lineage.contributingRows.length }}
 							{{
 								lineage.contributingRows.length === 1
-									? "riga contribuente:"
-									: "righe contribuenti:"
+									? t("visualizers.groupby.contributingRow")
+									: t("visualizers.groupby.contributingRows")
 							}}
 						</span>
 					</span>
@@ -254,7 +265,7 @@ const summarizeRow = (item: LabeledRow): string => {
 						v-if="lineage.contributingRows.length === 0"
 						class="text-gray-500 dark:text-gray-400 italic"
 					>
-						nessuna riga (gruppo vuoto)
+						{{ t("visualizers.groupby.emptyGroup") }}
 					</span>
 					<span
 						v-for="item in lineage.contributingRows.slice(0, 5)"
@@ -267,7 +278,11 @@ const summarizeRow = (item: LabeledRow): string => {
 						v-if="lineage.contributingRows.length > 5"
 						class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 					>
-						+{{ lineage.contributingRows.length - 5 }} altre
+						{{
+							t("visualizers.groupby.moreItems", {
+								count: lineage.contributingRows.length - 5,
+							})
+						}}
 					</span>
 				</div>
 
@@ -284,8 +299,12 @@ const summarizeRow = (item: LabeledRow): string => {
 							{{ lineage.excludedSameGroupRows.length }}
 							{{
 								lineage.excludedSameGroupRows.length === 1
-									? "esclusa prima da WHERE:"
-									: "escluse prima da WHERE:"
+									? t(
+											"visualizers.groupby.excludedBeforeWhereOne",
+										)
+									: t(
+											"visualizers.groupby.excludedBeforeWhereMany",
+										)
 							}}
 						</span>
 					</span>
@@ -300,7 +319,11 @@ const summarizeRow = (item: LabeledRow): string => {
 						v-if="lineage.excludedSameGroupRows.length > 4"
 						class="font-mono text-[10px] text-red-600 dark:text-red-400"
 					>
-						+{{ lineage.excludedSameGroupRows.length - 4 }} altre
+						{{
+							t("visualizers.groupby.moreItems", {
+								count: lineage.excludedSameGroupRows.length - 4,
+							})
+						}}
 					</span>
 				</div>
 			</div>
@@ -314,7 +337,9 @@ const summarizeRow = (item: LabeledRow): string => {
 					class="inline-flex items-center gap-1 font-semibold text-red-700 dark:text-red-300 shrink-0"
 				>
 					<XCircle :size="12" />
-					<span>Gruppi esclusi da HAVING:</span>
+					<span>{{
+						t("visualizers.groupby.groupsExcludedByHaving")
+					}}</span>
 				</span>
 				<button
 					v-for="rej in havingRejectedBuckets"
@@ -331,7 +356,9 @@ const summarizeRow = (item: LabeledRow): string => {
 					"
 				>
 					<span>{{ rej.shortLabel }}</span>
-					<span class="opacity-75">({{ rej.rowCount }} r.)</span>
+					<span class="opacity-75"
+						>({{ rej.rowCount }} {{ t("common.rowsShort") }})</span
+					>
 				</button>
 			</div>
 		</div>

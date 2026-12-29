@@ -6,6 +6,7 @@ import type {
 	TableSnapshot,
 } from "../../../services/db";
 import type { DbErrorInfo, RowDiff } from "../../../store/useDbStore";
+import { tGlobal } from "../../../i18n";
 import type {
 	ErColumnsLayout,
 	ErEdgeVisualState,
@@ -171,10 +172,10 @@ export const getTableRoleLabel = (
 ): string | null => {
 	const isTarget = graphMeta.targetTableSet.has(tableName);
 	const outCount = graphMeta.outgoingCountByTable.get(tableName) ?? 0;
-	if (outCount >= 2 && !isTarget) return "Tabella Ponte (M:N)";
-	if (isTarget && outCount === 0) return "Tabella Padre";
-	if (outCount > 0 && isTarget) return "Padre & Figlia";
-	if (outCount > 0) return "Tabella Figlia";
+	if (outCount >= 2 && !isTarget) return tGlobal("common.junctionTableRole");
+	if (isTarget && outCount === 0) return tGlobal("common.parentTableRole");
+	if (outCount > 0 && isTarget) return tGlobal("common.parentAndChildRole");
+	if (outCount > 0) return tGlobal("common.childTableRole");
 	return null;
 };
 

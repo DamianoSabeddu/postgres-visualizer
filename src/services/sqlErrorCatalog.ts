@@ -1,3 +1,6 @@
+import { tGlobal } from '../i18n'
+import type { AstErrorKind } from './ast/types'
+
 export type ViolatedConstraintType = 'UNIQUE' | 'NOT NULL' | 'CHECK' | 'FOREIGN KEY' | null
 
 export interface SqlErrorParams {
@@ -6,6 +9,7 @@ export interface SqlErrorParams {
     constraint?: string | null
     stageTitle?: string | null
     code?: string | null
+    rawMessage?: string | null
 }
 
 export type SqlErrorMessageKey =
@@ -34,9 +38,9 @@ export type SqlErrorMessageKey =
 export interface SqlErrorCatalogEntry {
     key: SqlErrorMessageKey
     sqlState: string | null
-    headlineTemplate: string
-    explanationTemplate: string | null
-    tipTemplate: string
+    i18nKey: string
+    hasExplanation: boolean
+    namedHeadlineParam?: 'column' | 'table'
 }
 
 export interface DbErrorInfo {
@@ -49,225 +53,184 @@ export interface DbErrorInfo {
     friendlyExplanation: string | null
     errorKey?: SqlErrorMessageKey
     params?: SqlErrorParams
+    astErrorKind?: AstErrorKind
 }
 
 export const SQL_ERROR_CATALOG: Record<SqlErrorMessageKey, SqlErrorCatalogEntry> = {
     'sqlError.23505.unique': {
         key: 'sqlError.23505.unique',
         sqlState: '23505',
-        headlineTemplate: 'Valore duplicato su vincolo UNIQUE / PRIMARY KEY',
-        explanationTemplate: null,
-        tipTemplate:
-            'Il valore inserito esiste già in una colonna protetta da PRIMARY KEY o UNIQUE. Usa un valore diverso oppure gestisci il duplicato con ON CONFLICT.',
+        i18nKey: 'sqlErrors.entries.unique23505',
+        hasExplanation: false,
     },
     'sqlError.23502.notNull': {
         key: 'sqlError.23502.notNull',
         sqlState: '23502',
-        headlineTemplate: 'Valore NULL non consentito su colonna NOT NULL',
-        explanationTemplate: null,
-        tipTemplate:
-            'Questa colonna è obbligatoria (NOT NULL): assegna un valore esplicito o verifica che la colonna abbia un valore DEFAULT.',
+        i18nKey: 'sqlErrors.entries.notNull23502',
+        hasExplanation: false,
     },
     'sqlError.23514.check': {
         key: 'sqlError.23514.check',
         sqlState: '23514',
-        headlineTemplate: 'Condizione di controllo CHECK violata',
-        explanationTemplate: null,
-        tipTemplate:
-            'Il valore inserito non rispetta la regola logica definita nel vincolo CHECK della tabella.',
+        i18nKey: 'sqlErrors.entries.check23514',
+        hasExplanation: false,
     },
     'sqlError.23503.restrictWithChild': {
         key: 'sqlError.23503.restrictWithChild',
         sqlState: '23503',
-        headlineTemplate: 'Integrità Referenziale: eliminazione bloccata',
-        explanationTemplate:
-            'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga nella tabella "{table}". Elimina o scollega prima i dati dipendenti.',
-        tipTemplate:
-            'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga nella tabella "{table}". Elimina o scollega prima i dati dipendenti.',
+        i18nKey: 'sqlErrors.entries.fkRestrictWithChild',
+        hasExplanation: true,
     },
     'sqlError.23503.restrictGeneric': {
         key: 'sqlError.23503.restrictGeneric',
         sqlState: '23503',
-        headlineTemplate: 'Integrità Referenziale: eliminazione bloccata',
-        explanationTemplate:
-            'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga in una tabella figlia. Elimina o scollega prima i dati dipendenti.',
-        tipTemplate:
-            'Operazione bloccata dalla Chiave Esterna (ON DELETE RESTRICT / NO ACTION): la riga è ancora collegata ad almeno una riga in una tabella figlia. Elimina o scollega prima i dati dipendenti.',
+        i18nKey: 'sqlErrors.entries.fkRestrictGeneric',
+        hasExplanation: true,
     },
     'sqlError.23503.missingParentWithTable': {
         key: 'sqlError.23503.missingParentWithTable',
         sqlState: '23503',
-        headlineTemplate: 'Integrità Referenziale: riferimento padre inesistente',
-        explanationTemplate:
-            'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre "{table}". Inserisci prima la riga nella tabella padre (ordine Top-Down) oppure usa un id già esistente.',
-        tipTemplate:
-            'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre "{table}". Inserisci prima la riga nella tabella padre (ordine Top-Down) oppure usa un id già esistente.',
+        i18nKey: 'sqlErrors.entries.fkMissingParentWithTable',
+        hasExplanation: true,
     },
     'sqlError.23503.missingParentGeneric': {
         key: 'sqlError.23503.missingParentGeneric',
         sqlState: '23503',
-        headlineTemplate: 'Integrità Referenziale: riferimento padre inesistente',
-        explanationTemplate:
-            'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre. Inserisci prima la riga padre (ordine Top-Down) oppure usa un id esistente.',
-        tipTemplate:
-            'Operazione bloccata dalla Chiave Esterna (Integrità Referenziale): il valore inserito nella colonna di collegamento non esiste nella tabella padre. Inserisci prima la riga padre (ordine Top-Down) oppure usa un id esistente.',
+        i18nKey: 'sqlErrors.entries.fkMissingParentGeneric',
+        hasExplanation: true,
     },
     'sqlError.42803.aggregateInWhere': {
         key: 'sqlError.42803.aggregateInWhere',
         sqlState: '42803',
-        headlineTemplate:
-            'Blocco allo Step 3 (WHERE): funzione di aggregazione usata prima dei bucket',
-        explanationTemplate:
-            'Errore di ordine di esecuzione (SQLSTATE 42803): non puoi usare una funzione di aggregazione (come COUNT, SUM o AVG) dentro WHERE, perché WHERE viene eseguita allo Step 3 sulle singole righe, prima che GROUP BY crei i bucket. Sposta questa condizione nella clausola HAVING (Step 6).',
-        tipTemplate:
-            'WHERE filtra una riga alla volta allo Step 3, quando i bucket non esistono ancora. Sposta la condizione con COUNT, SUM o AVG nella clausola HAVING (Step 6).',
+        i18nKey: 'sqlErrors.entries.groupByAggInWhere',
+        hasExplanation: true,
     },
     'sqlError.42803.aggregateInGroupBy': {
         key: 'sqlError.42803.aggregateInGroupBy',
         sqlState: '42803',
-        headlineTemplate:
-            'Blocco allo Step 4 (GROUP BY): non puoi raggruppare per una funzione di aggregazione',
-        explanationTemplate:
-            'Errore di raggruppamento (SQLSTATE 42803): verifica che tutte le colonne non aggregate della SELECT compaiano nel GROUP BY e che i filtri sulle aggregazioni siano scritti in HAVING (Step 6) e non in WHERE (Step 3).',
-        tipTemplate:
-            'GROUP BY accetta solo colonne o espressioni di singola riga per formare i bucket; i calcoli come COUNT o SUM vengono valutati dopo (Step 5).',
+        i18nKey: 'sqlErrors.entries.groupByAggInGroupBy',
+        hasExplanation: true,
     },
     'sqlError.42803.columnNotInGroupBy': {
         key: 'sqlError.42803.columnNotInGroupBy',
         sqlState: '42803',
-        headlineTemplate:
-            'Blocco allo Step 4 (GROUP BY): colonna non aggregata mancante nel GROUP BY',
-        explanationTemplate:
-            'Errore di raggruppamento (SQLSTATE 42803): la colonna "{column}" compare nella SELECT ma manca nel GROUP BY e non è dentro una funzione di aggregazione. Ogni colonna non aggregata deve definire i bucket nel GROUP BY, altrimenti PostgreSQL non sa quale valore mostrare per il gruppo.',
-        tipTemplate:
-            'Ogni colonna elencata nella SELECT fuori da COUNT, SUM, AVG, MIN o MAX deve comparire anche nel GROUP BY per definire i bucket.',
+        i18nKey: 'sqlErrors.entries.groupByMissingCol',
+        hasExplanation: true,
     },
     'sqlError.42803.columnNotInGroupByGeneric': {
         key: 'sqlError.42803.columnNotInGroupByGeneric',
         sqlState: '42803',
-        headlineTemplate:
-            'Blocco allo Step 4 (GROUP BY): colonna non aggregata mancante nel GROUP BY',
-        explanationTemplate:
-            'Errore di raggruppamento (SQLSTATE 42803): una colonna presente nella SELECT non è elencata nel GROUP BY né avvolta in una funzione di aggregazione (come COUNT, SUM o AVG). Ogni colonna non aggregata deve definire i bucket del GROUP BY.',
-        tipTemplate:
-            'Ogni colonna elencata nella SELECT fuori da COUNT, SUM, AVG, MIN o MAX deve comparire anche nel GROUP BY per definire i bucket.',
+        i18nKey: 'sqlErrors.entries.groupByMissingColGeneric',
+        hasExplanation: true,
     },
     'sqlError.42803.generic': {
         key: 'sqlError.42803.generic',
         sqlState: '42803',
-        headlineTemplate:
-            'Blocco allo Step 4 (GROUP BY): colonna non aggregata mancante nel GROUP BY',
-        explanationTemplate:
-            'Errore di raggruppamento (SQLSTATE 42803): verifica che tutte le colonne non aggregate della SELECT compaiano nel GROUP BY e che i filtri sulle aggregazioni siano scritti in HAVING (Step 6) e non in WHERE (Step 3).',
-        tipTemplate:
-            'Ogni colonna elencata nella SELECT fuori da COUNT, SUM, AVG, MIN o MAX deve comparire anche nel GROUP BY per definire i bucket.',
+        i18nKey: 'sqlErrors.entries.groupByGeneric',
+        hasExplanation: true,
     },
     'sqlError.42703.undefinedColumn': {
         key: 'sqlError.42703.undefinedColumn',
         sqlState: '42703',
-        headlineTemplate: 'Colonna inesistente ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            'Verifica il nome esatto della colonna o il prefisso tabella (es. v.importo, a.nome) nello schema attivo.',
+        i18nKey: 'sqlErrors.entries.undefinedColumn',
+        hasExplanation: false,
+        namedHeadlineParam: 'column',
     },
     'sqlError.42703.undefinedColumnWhere': {
         key: 'sqlError.42703.undefinedColumnWhere',
         sqlState: '42703',
-        headlineTemplate: 'Colonna inesistente ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            'Controlla il nome della colonna usata nella clausola WHERE (oppure ricorda che gli alias definiti nella SELECT non esistono ancora allo Step 3).',
+        i18nKey: 'sqlErrors.entries.undefinedColumnWhere',
+        hasExplanation: false,
+        namedHeadlineParam: 'column',
     },
     'sqlError.42703.undefinedColumnHaving': {
         key: 'sqlError.42703.undefinedColumnHaving',
         sqlState: '42703',
-        headlineTemplate: 'Colonna inesistente ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            "In HAVING usa direttamente l'espressione aggregata (es. COUNT(*) o SUM(importo)), perché gli alias della SELECT nascono solo allo Step 7.",
+        i18nKey: 'sqlErrors.entries.undefinedColumnHaving',
+        hasExplanation: false,
+        namedHeadlineParam: 'column',
     },
     'sqlError.42P01.undefinedTable': {
         key: 'sqlError.42P01.undefinedTable',
         sqlState: '42P01',
-        headlineTemplate: 'Tabella non trovata ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            'Verifica il nome della tabella in FROM o JOIN (puoi controllare le tabelle presenti nel tab Schema & Vincoli).',
+        i18nKey: 'sqlErrors.entries.undefinedTable',
+        hasExplanation: false,
+        namedHeadlineParam: 'table',
     },
     'sqlError.42601.syntax': {
         key: 'sqlError.42601.syntax',
         sqlState: '42601',
-        headlineTemplate: 'Errore di sintassi SQL: la query non può essere avviata',
-        explanationTemplate: null,
-        tipTemplate:
-            'PostgreSQL si ferma prima della pipeline se trova virgole mancanti, apici non chiusi o clausole fuori ordine (es. WHERE deve stare prima di GROUP BY, HAVING prima di ORDER BY).',
+        i18nKey: 'sqlErrors.entries.syntax42601',
+        hasExplanation: false,
     },
     'sqlError.typeMismatch.aggregate': {
         key: 'sqlError.typeMismatch.aggregate',
         sqlState: '42883',
-        headlineTemplate: 'Tipo o funzione non compatibile ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            'Le funzioni SUM e AVG richiedono una colonna numerica (come importo), non una colonna di testo.',
+        i18nKey: 'sqlErrors.entries.typeMismatchAggregate',
+        hasExplanation: false,
     },
     'sqlError.typeMismatch.value': {
         key: 'sqlError.typeMismatch.value',
         sqlState: '22P02',
-        headlineTemplate: 'Tipo o funzione non compatibile ({stageTitle})',
-        explanationTemplate: null,
-        tipTemplate:
-            'Controlla che i valori confrontati nella condizione abbiano lo stesso tipo della colonna (testo tra apici singoli, numeri senza apici).',
+        i18nKey: 'sqlErrors.entries.typeMismatchValue',
+        hasExplanation: false,
     },
     'sqlError.generic.execution': {
         key: 'sqlError.generic.execution',
         sqlState: null,
-        headlineTemplate: 'Esecuzione interrotta da PostgreSQL',
-        explanationTemplate: null,
-        tipTemplate: "Correggi l'errore segnalato qui sotto ed esegui di nuovo la query.",
+        i18nKey: 'sqlErrors.entries.genericExecution',
+        hasExplanation: false,
     },
     'sqlError.generic.parse': {
         key: 'sqlError.generic.parse',
         sqlState: null,
-        headlineTemplate: 'Errore di parsing SQL.',
-        explanationTemplate: null,
-        tipTemplate: "Correggi l'errore segnalato qui sotto ed esegui di nuovo la query.",
+        i18nKey: 'sqlErrors.entries.genericParse',
+        hasExplanation: false,
     },
 }
 
-const interpolateTemplate = (template: string, params?: SqlErrorParams): string => {
-    if (!params) return template
-    return template.replace(/\{(\w+)\}/g, (match, token: keyof SqlErrorParams) => {
-        const value = params[token]
-        return value !== undefined && value !== null ? String(value) : match
-    })
+const toI18nParams = (params?: SqlErrorParams): Record<string, string> => {
+    const out: Record<string, string> = {}
+    if (!params) return out
+    for (const [k, v] of Object.entries(params)) {
+        if (v !== undefined && v !== null) {
+            out[k] = String(v)
+        }
+    }
+    return out
 }
 
 export const resolveSqlErrorHeadline = (
     key: SqlErrorMessageKey,
     params?: SqlErrorParams
 ): string => {
-    if (key === 'sqlError.42703.undefinedColumn' || key === 'sqlError.42703.undefinedColumnWhere' || key === 'sqlError.42703.undefinedColumnHaving') {
-        if (params?.column && params?.stageTitle) {
-            return `Colonna "${params.column}" inesistente (${params.stageTitle})`
-        }
+    const entry = SQL_ERROR_CATALOG[key]
+    const i18nParams = toI18nParams(params)
+    if (
+        entry.namedHeadlineParam &&
+        params?.[entry.namedHeadlineParam] &&
+        params?.stageTitle
+    ) {
+        return tGlobal(`${entry.i18nKey}.headlineNamed`, i18nParams)
     }
-    if (key === 'sqlError.42P01.undefinedTable' && params?.table && params?.stageTitle) {
-        return `Tabella "${params.table}" inesistente (${params.stageTitle})`
-    }
-    return interpolateTemplate(SQL_ERROR_CATALOG[key].headlineTemplate, params)
+    return tGlobal(`${entry.i18nKey}.headline`, i18nParams)
 }
 
 export const resolveSqlErrorTip = (
     key: SqlErrorMessageKey,
     params?: SqlErrorParams
-): string => interpolateTemplate(SQL_ERROR_CATALOG[key].tipTemplate, params)
+): string => {
+    const entry = SQL_ERROR_CATALOG[key]
+    return tGlobal(`${entry.i18nKey}.tip`, toI18nParams(params))
+}
 
 export const resolveSqlErrorExplanation = (
     key: SqlErrorMessageKey,
     params?: SqlErrorParams
 ): string | null => {
-    const tpl = SQL_ERROR_CATALOG[key].explanationTemplate
-    return tpl ? interpolateTemplate(tpl, params) : null
+    const entry = SQL_ERROR_CATALOG[key]
+    if (!entry.hasExplanation) return null
+    return tGlobal(`${entry.i18nKey}.explanation`, toI18nParams(params))
 }
 
 export const mapPostgresErrorType = (code: string | null): ViolatedConstraintType => {
@@ -391,7 +354,7 @@ export const buildFriendlyErrorExplanation = (
 
 export const parseDbError = (err: any): DbErrorInfo => {
     const code = typeof err?.code === 'string' ? err.code : null
-    const message = err?.message || 'Errore durante l’esecuzione della query.'
+    const message = err?.message || tGlobal('sqlErrors.genericFallbackMessage')
     const detail = typeof err?.detail === 'string' ? err.detail : null
     const constraint = extractConstraintName(err)
     const column = typeof err?.column === 'string' ? err.column : null
@@ -414,8 +377,12 @@ export const parseDbError = (err: any): DbErrorInfo => {
     }
 }
 
-export const createParseErrorInfo = (message: string | null): DbErrorInfo => ({
-    message: message || SQL_ERROR_CATALOG['sqlError.generic.parse'].headlineTemplate,
+export const createParseErrorInfo = (
+    message: string | null,
+    astErrorKind?: AstErrorKind,
+    rawErrorMessage?: string
+): DbErrorInfo => ({
+    message: message || resolveSqlErrorHeadline('sqlError.generic.parse'),
     code: null,
     detail: null,
     constraint: null,
@@ -423,5 +390,30 @@ export const createParseErrorInfo = (message: string | null): DbErrorInfo => ({
     violatedConstraintType: null,
     friendlyExplanation: null,
     errorKey: 'sqlError.generic.parse',
-    params: {},
+    astErrorKind,
+    params: rawErrorMessage ? { rawMessage: rawErrorMessage } : {},
 })
+
+export const retranslateDbError = (info: DbErrorInfo): DbErrorInfo => {
+    if (info.errorKey === 'sqlError.generic.parse' && info.astErrorKind) {
+        const message =
+            info.astErrorKind === 'syntaxError'
+                ? tGlobal('sqlErrors.ast.syntaxError', {
+                      message: info.params?.rawMessage ?? '',
+                  })
+                : tGlobal(`sqlErrors.ast.${info.astErrorKind}`)
+        return {
+            ...info,
+            message,
+        }
+    }
+
+    if (info.errorKey) {
+        return {
+            ...info,
+            friendlyExplanation: resolveSqlErrorExplanation(info.errorKey, info.params),
+        }
+    }
+
+    return info
+}

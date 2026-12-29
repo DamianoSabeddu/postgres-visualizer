@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { GitBranch, Link2, MousePointerClick, X } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	ForeignKeyRelation,
 	TableSchema,
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 	(e: "toggle-pin-fk", constraintName: string): void;
 }>();
 
+const { t } = useI18n();
 const erContainerRef = ref<HTMLElement | null>(null);
 
 const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
@@ -82,7 +84,7 @@ const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
 				class="flex items-center gap-2 text-xs font-semibold text-gray-800 dark:text-gray-100"
 			>
 				<GitBranch :size="14" class="text-emerald-500 shrink-0" />
-				<span>Mappa Relazioni ER live (PK ↔ FK)</span>
+				<span>{{ t("visualizers.relation.erMapTitle") }}</span>
 			</div>
 			<div class="flex items-center gap-2">
 				<span
@@ -96,7 +98,8 @@ const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
 					<span v-else>{{ pinnedFkName }}</span>
 					<button
 						@click="emit('clear-selection')"
-						title="Rilascia selezione"
+						:title="t('common.releaseSelection')"
+						:aria-label="t('common.releaseSelection')"
 						class="hover:text-emerald-950 dark:hover:text-white cursor-pointer"
 					>
 						<X :size="11" />
@@ -104,7 +107,11 @@ const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
 				</span>
 				<span class="text-[11px] font-mono text-gray-500 dark:text-gray-400">
 					{{ foreignKeys.length }}
-					{{ foreignKeys.length === 1 ? "relazione" : "relazioni" }}
+					{{
+						foreignKeys.length === 1
+							? t("common.relation")
+							: t("common.relations")
+					}}
 				</span>
 			</div>
 		</div>
@@ -220,8 +227,7 @@ const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
 			>
 				<MousePointerClick :size="12" class="text-emerald-500 shrink-0" />
 				<span>
-					Passa il mouse o clicca su una riga della tabella padre (o su un arco)
-					per evidenziare subito tutte le righe figlie collegate.
+					{{ t("visualizers.relation.interactiveHint") }}
 				</span>
 			</p>
 		</div>
@@ -230,7 +236,7 @@ const { computedErEdges, uniqueErPkPorts, prefersReducedMotion } =
 			v-else
 			class="px-4 py-4 text-xs text-gray-500 dark:text-gray-400 text-center"
 		>
-			Nessuna tabella presente nello schema
+			{{ t("visualizers.relation.noTablesPrefix") }}
 			<code class="font-mono">public</code>.
 		</div>
 	</div>

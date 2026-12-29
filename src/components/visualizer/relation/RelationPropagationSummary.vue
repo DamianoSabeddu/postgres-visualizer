@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Sparkles } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { getOnDeleteBadgeClass } from "./relationModel";
 import type { ModifiedTableSummary } from "./types";
 
 defineProps<{
 	summaries: ModifiedTableSummary[];
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -17,7 +20,7 @@ defineProps<{
 			class="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
 		>
 			<Sparkles :size="13" class="shrink-0" />
-			<span>Effetto live sulle tabelle coinvolte</span>
+			<span>{{ t("visualizers.relation.propagationTitle") }}</span>
 		</div>
 		<div class="flex flex-wrap gap-2">
 			<div

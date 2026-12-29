@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ArrowRight, Key, Link2, Minus, Plus, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	ForeignKeyRelation,
 	TableSchema,
@@ -50,6 +51,8 @@ const emit = defineEmits<{
 	(e: "parent-row-leave"): void;
 	(e: "parent-row-click", row: Record<string, any>): void;
 }>();
+
+const { t } = useI18n();
 
 const columns = computed(() =>
 	getTableColumns(
@@ -130,7 +133,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 						v-if="isParent"
 						class="text-[10px] text-gray-400 dark:text-gray-500 hidden sm:inline"
 					>
-						(clicca o passa su una riga per filtrare i figli)
+						{{ t("visualizers.relation.parentFilterHint") }}
 					</span>
 				</div>
 
@@ -140,7 +143,11 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 						class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border"
 						:class="getOnDeleteBadgeClass(propagationEffect.onDelete)"
 					>
-						Effetto {{ propagationEffect.onDelete }}
+						{{
+							t("visualizers.relation.effectLabel", {
+								action: propagationEffect.onDelete,
+							})
+						}}
 					</span>
 
 					<template v-if="diffCounts.hasAny">
@@ -168,7 +175,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 
 					<span class="text-[10px] font-mono text-gray-500 dark:text-gray-400">
 						{{ rows.length }}
-						{{ rows.length === 1 ? "riga" : "righe" }}
+						{{ rows.length === 1 ? t("common.row") : t("common.rows") }}
 					</span>
 				</div>
 			</div>
@@ -214,7 +221,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 							v-if="diffCounts.hasAny"
 							class="px-3 py-2 text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold whitespace-nowrap"
 						>
-							Stato
+							{{ t("common.status") }}
 						</th>
 						<th
 							v-for="col in columns"
@@ -225,7 +232,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 								<span>{{ col }}</span>
 								<span
 									v-if="getColumnSchema(tablesSchemas, tableName, col)?.isPrimaryKey"
-									title="Chiave Primaria (PK)"
+									:title="t('common.pkTitle')"
 									class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300"
 								>
 									<Key :size="9" />
@@ -235,7 +242,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 									v-if="getColumnSchema(tablesSchemas, tableName, col)?.isForeignKey"
 									:title="
 										getColumnFkTarget(foreignKeys, tableName, col) ??
-										'Chiave Esterna (FK)'
+										t('common.fkTitle')
 									"
 									class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300"
 								>
@@ -277,19 +284,19 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 								v-if="diff.status === 'inserted'"
 								class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
 							>
-								+ NUOVA
+								{{ t("common.newBadge") }}
 							</span>
 							<span
 								v-else-if="diff.status === 'updated'"
 								class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200"
 							>
-								~ MODIFICATA
+								{{ t("common.updatedBadge") }}
 							</span>
 							<span
 								v-else-if="diff.status === 'deleted'"
 								class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-200/80 dark:bg-red-900 text-red-800 dark:text-red-200 no-underline inline-block"
 							>
-								- ELIMINATA
+								{{ t("common.deletedBadge") }}
 							</span>
 							<span
 								v-else
@@ -393,7 +400,7 @@ const isCellHighlighted = (col: string, row: Record<string, any>) =>
 							:colspan="Math.max(columns.length, 1)"
 							class="px-4 py-4 text-center text-[11px] text-gray-400 dark:text-gray-500 italic"
 						>
-							0 righe presenti in questa tabella.
+							{{ t("visualizers.relation.emptyTableRows") }}
 						</td>
 					</tr>
 				</tbody>

@@ -9,6 +9,7 @@ import {
 	Sparkles,
 	CheckCircle2,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { RowDiff } from "../../store/useDbStore";
 import type { OperationCategory } from "../../services/ast";
 
@@ -39,6 +40,8 @@ const props = withDefaults(
 		affectedRows: null,
 	},
 );
+
+const { t } = useI18n();
 
 const isDmlMode = computed(() => props.dmlDiffs.length > 0);
 const isDdlMode = computed(
@@ -134,10 +137,16 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 					<span>
 						{{
 							isDmlMode
-								? `Mutazione DML: ${tableName}`
+								? t("visualizers.table.dmlMutation", {
+										table: tableName,
+									})
 								: isDdlMode
-									? `Dati nella tabella: ${tableName}`
-									: `Tabella Origine: ${tableName}`
+									? t("visualizers.table.tableData", {
+											table: tableName,
+										})
+									: t("visualizers.table.sourceTable", {
+											table: tableName,
+										})
 						}}
 					</span>
 				</div>
@@ -151,19 +160,33 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 						v-if="diffCounts.inserted > 0"
 						class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
 					>
-						<Plus :size="10" /> {{ diffCounts.inserted }} inserite
+						<Plus :size="10" />
+						{{
+							t("visualizers.table.insertedCount", {
+								count: diffCounts.inserted,
+							})
+						}}
 					</span>
 					<span
 						v-if="diffCounts.updated > 0"
 						class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"
 					>
-						~ {{ diffCounts.updated }} aggiornate
+						{{
+							t("visualizers.table.updatedCount", {
+								count: diffCounts.updated,
+							})
+						}}
 					</span>
 					<span
 						v-if="diffCounts.deleted > 0"
 						class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 					>
-						<Minus :size="10" /> {{ diffCounts.deleted }} eliminate
+						<Minus :size="10" />
+						{{
+							t("visualizers.table.deletedCount", {
+								count: diffCounts.deleted,
+							})
+						}}
 					</span>
 				</div>
 
@@ -173,7 +196,11 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 					class="text-[11px] font-mono text-gray-400 dark:text-gray-500"
 				>
 					{{ sourceData.length }}
-					{{ sourceData.length === 1 ? "riga" : "righe" }}
+					{{
+						sourceData.length === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 
@@ -190,7 +217,7 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 								v-if="isDmlMode"
 								class="px-3 py-2 text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold"
 							>
-								Stato / MVCC
+								{{ t("visualizers.table.statusMvcc") }}
 							</th>
 							<th
 								v-for="col in sourceColumns"
@@ -224,25 +251,25 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 										v-if="diff.status === 'inserted'"
 										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-200/80 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200"
 									>
-										+ INSERTED
+										{{ t("common.insertedTag") }}
 									</span>
 									<span
 										v-else-if="diff.status === 'updated'"
 										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200"
 									>
-										~ UPDATED
+										{{ t("common.updatedTag") }}
 									</span>
 									<span
 										v-else-if="diff.status === 'deleted'"
 										class="inline-flex w-fit items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-200/80 dark:bg-red-900/80 text-red-800 dark:text-red-200 no-underline"
 									>
-										- DELETED
+										{{ t("common.deletedTag") }}
 									</span>
 									<span
 										v-else
 										class="text-[10px] text-gray-400 dark:text-gray-600"
 									>
-										invariata
+										{{ t("common.unchanged") }}
 									</span>
 
 									<span
@@ -250,7 +277,11 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 											diff.status === 'updated' &&
 											diff.previousCtid
 										"
-										title="In PostgreSQL (MVCC) un UPDATE crea una nuova versione fisica della tupla spostandone il ctid"
+										:title="
+											t(
+												'visualizers.table.mvccCtidTooltip',
+											)
+										"
 										class="text-[9px] text-amber-700/80 dark:text-amber-400/80"
 									>
 										ctid {{ diff.previousCtid }} →
@@ -363,10 +394,11 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 				v-else
 				class="p-6 text-center text-xs text-gray-400 dark:text-gray-500"
 			>
-				La tabella
-				<code class="font-mono font-semibold">{{ tableName }}</code> è
-				vuota (0 righe inserite). Usa un
-				<code class="font-mono">INSERT INTO</code> per aggiungere dati.
+				{{ t("visualizers.table.emptyPrefix") }}
+				<code class="font-mono font-semibold">{{ tableName }}</code>
+				{{ t("visualizers.table.emptyMid") }}
+				<code class="font-mono">INSERT INTO</code>
+				{{ t("visualizers.table.emptySuffix") }}
 			</div>
 		</div>
 
@@ -380,12 +412,13 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 					class="shrink-0 text-emerald-600 dark:text-emerald-400"
 				/>
 				<span>
-					Struttura aggiornata con
+					{{ t("visualizers.table.ddlUpdatedPrefix") }}
 					<code class="font-mono font-bold uppercase">{{
 						statementType
 					}}</code
-					>. Passa al tab <strong>Schema & Vincoli</strong> per
-					ispezionare colonne e regole, oppure esegui un
+					>. {{ t("visualizers.table.ddlUpdatedMid") }}
+					<strong>{{ t("lab.tabs.schema") }}</strong>
+					{{ t("visualizers.table.ddlUpdatedSuffix") }}
 					<code class="font-mono">INSERT</code> /
 					<code class="font-mono">SELECT</code>.
 				</span>
@@ -414,8 +447,8 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 						<span>
 							{{
 								hasReturning
-									? "Set di Risultati (RETURNING)"
-									: "Set di Risultati (Proiezione)"
+									? t("visualizers.table.resultReturning")
+									: t("visualizers.table.resultProjection")
 							}}
 						</span>
 					</div>
@@ -425,8 +458,8 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 						{{ resultData.length }}
 						{{
 							resultData.length === 1
-								? "riga restituita"
-								: "righe restituite"
+								? t("visualizers.table.rowReturned")
+								: t("visualizers.table.rowsReturned")
 						}}
 					</span>
 				</div>
@@ -479,7 +512,7 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 					v-else
 					class="p-6 text-center text-xs text-gray-400 dark:text-gray-500"
 				>
-					La query non ha prodotto alcun risultato.
+					{{ t("visualizers.table.noResult") }}
 				</div>
 			</div>
 
@@ -489,25 +522,25 @@ const getDiffRowClass = (status: RowDiff["status"]): string => {
 				class="w-full max-w-2xl rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 py-3.5 text-xs text-gray-600 dark:text-gray-400 flex items-center justify-between gap-3"
 			>
 				<span>
-					Comando
+					{{ t("visualizers.table.commandLabel") }}
 					<code
 						class="font-mono font-bold uppercase text-emerald-600 dark:text-emerald-400"
 						>{{ statementType }}</code
 					>
-					eseguito con successo
+					{{ t("visualizers.table.executedSuccess") }}
 					<template v-if="affectedRows !== null">
 						({{ affectedRows }}
 						{{
 							affectedRows === 1
-								? "riga coinvolta"
-								: "righe coinvolte"
+								? t("visualizers.table.rowAffected")
+								: t("visualizers.table.rowsAffected")
 						}}) </template
 					>.
 				</span>
 				<span
 					class="shrink-0 font-mono text-[11px] text-gray-400 dark:text-gray-500"
 				>
-					Tip: aggiungi
+					{{ t("visualizers.table.returningTipPrefix") }}
 					<strong class="text-emerald-600 dark:text-emerald-400"
 						>RETURNING *</strong
 					>

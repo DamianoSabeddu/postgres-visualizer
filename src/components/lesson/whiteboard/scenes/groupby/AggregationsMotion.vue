@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ArrowRight, Crown, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	GroupByMotionMode,
 	GroupByMotionSceneData,
@@ -17,6 +18,8 @@ const props = defineProps<{
 	direction: "forward" | "back";
 	reducedMotion: boolean;
 }>();
+
+const { t } = useI18n();
 
 const { scheduleTimer, clearAll } = useStepTimers();
 
@@ -172,7 +175,12 @@ watch(
 				<span
 					class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 				>
-					{{ scene.rows.length }} righe
+					{{ scene.rows.length }}
+					{{
+						scene.rows.length === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 
@@ -319,7 +327,7 @@ watch(
 										"
 										class="text-[9px] font-sans font-semibold text-slate-500 dark:text-slate-400"
 									>
-										saltata
+										{{ t("common.skipped") }}
 									</span>
 								</span>
 								<span
@@ -380,18 +388,18 @@ watch(
 					<p
 						class="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 mt-1"
 					>
-						righe contate
+						{{ t("whiteboard.motion.rowsCounted") }}
 					</p>
 				</div>
 				<p
 					class="text-[11px] text-gray-600 dark:text-gray-400 leading-snug"
 				>
-					Ogni riga scansionata aggiunge
+					{{ t("whiteboard.motion.countEachRowPrefix") }}
 					<strong
 						class="font-mono text-emerald-700 dark:text-emerald-300"
 						>+1</strong
 					>
-					al risultato finale.
+					{{ t("whiteboard.motion.countEachRowSuffix") }}
 				</p>
 			</template>
 
@@ -427,16 +435,21 @@ watch(
 						v-if="leaderRow"
 						class="font-mono text-[10px] text-amber-800/80 dark:text-amber-200/80 mt-1"
 					>
-						Leader: #{{ leaderRow.id }} · {{ leaderRow.agente }}
+						{{
+							t("whiteboard.motion.leaderLabel", {
+								id: leaderRow.id,
+								agent: leaderRow.agente,
+							})
+						}}
 					</p>
 				</div>
 				<div
 					v-if="maxHistory.length > 0"
 					class="space-y-1 text-[10px] font-mono"
 				>
-					<span class="text-gray-400 dark:text-gray-500"
-						>Aggiornamenti:</span
-					>
+					<span class="text-gray-400 dark:text-gray-500">{{
+						t("whiteboard.motion.updatesLabel")
+					}}</span>
 					<div
 						class="flex items-center flex-wrap gap-1 text-amber-700 dark:text-amber-300 font-semibold"
 					>
@@ -458,7 +471,7 @@ watch(
 					<span
 						class="font-mono text-[11px] font-bold text-gray-800 dark:text-gray-100"
 					>
-						Confronto NULL
+						{{ t("whiteboard.motion.nullComparisonTitle") }}
 					</span>
 					<span
 						class="font-mono text-[10px] text-gray-400 dark:text-gray-500"
@@ -503,11 +516,11 @@ watch(
 				<p
 					class="text-[11px] text-gray-600 dark:text-gray-400 leading-snug"
 				>
-					Celle
+					{{ t("whiteboard.motion.cellsPrefix") }}
 					<code class="font-mono text-sky-600 dark:text-sky-400"
 						>NULL</code
 					>
-					saltate:
+					{{ t("whiteboard.motion.nullCellsSkipped") }}
 					<strong
 						class="font-mono text-gray-900 dark:text-gray-100"
 						>{{ liveNullSkipped }}</strong

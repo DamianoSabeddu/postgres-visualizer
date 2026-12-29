@@ -1,5 +1,6 @@
 import type { ForeignKeyRelation, TableSnapshot } from "../../../services/db";
 import type { JoinAnalysis, JoinClauseInfo, JoinType } from "../../../services/ast";
+import { tGlobal } from "../../../i18n";
 import type {
 	MatchPair,
 	ResolvedJoinStep,
@@ -338,37 +339,37 @@ export const getJoinTypeMeta = (type: JoinType) => {
 	switch (type) {
 		case "CROSS":
 			return {
-				label: "CROSS JOIN",
-				subtitle: "Prodotto Cartesiano (N × M)",
+				label: tGlobal("visualizers.join.types.CROSS.label"),
+				subtitle: tGlobal("visualizers.join.types.CROSS.subtitle"),
 				badgeClass:
 					"bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-700/70",
 			};
 		case "LEFT":
 			return {
-				label: "LEFT JOIN",
-				subtitle: "Tutte le righe sinistre + match destri (NULL se assente)",
+				label: tGlobal("visualizers.join.types.LEFT.label"),
+				subtitle: tGlobal("visualizers.join.types.LEFT.subtitle"),
 				badgeClass:
 					"bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700/70",
 			};
 		case "RIGHT":
 			return {
-				label: "RIGHT JOIN",
-				subtitle: "Tutte le righe destre + match sinistri (NULL se assente)",
+				label: tGlobal("visualizers.join.types.RIGHT.label"),
+				subtitle: tGlobal("visualizers.join.types.RIGHT.subtitle"),
 				badgeClass:
 					"bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700/70",
 			};
 		case "FULL":
 			return {
-				label: "FULL JOIN",
-				subtitle: "Tutte le righe di entrambi i lati (NULL dove manca match)",
+				label: tGlobal("visualizers.join.types.FULL.label"),
+				subtitle: tGlobal("visualizers.join.types.FULL.subtitle"),
 				badgeClass:
 					"bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-700/70",
 			};
 		case "INNER":
 		default:
 			return {
-				label: "INNER JOIN",
-				subtitle: "Solo le coppie che soddisfano la condizione ON",
+				label: tGlobal("visualizers.join.types.INNER.label"),
+				subtitle: tGlobal("visualizers.join.types.INNER.subtitle"),
 				badgeClass:
 					"bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/70",
 			};

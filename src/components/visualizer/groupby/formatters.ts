@@ -1,23 +1,60 @@
 import type { GroupByAggregateInfo, GroupByAnalysis } from "../../../services/ast";
+import { tGlobal } from "../../../i18n";
 import type { PipelineStageId, PlayerPhaseId } from "./types";
 
 export const STEP_BADGES = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"] as const;
 
-export const ORDER_COMPARISON_ROWS = [
-	{ written: 1, clause: "SELECT", exec: 7, role: "Sceglie colonne e assegna alias" },
-	{ written: 2, clause: "FROM", exec: 1, role: "Apre la tabella sorgente" },
-	{ written: 3, clause: "JOIN", exec: 2, role: "Abbina le righe tra tabelle" },
-	{ written: 4, clause: "WHERE", exec: 3, role: "Filtra righe singole (prima dei bucket)" },
-	{
-		written: 5,
-		clause: "GROUP BY",
-		exec: 4,
-		role: "Smista le righe nei bucket (+ Step 5 Aggregazioni)",
-	},
-	{ written: 6, clause: "HAVING", exec: 6, role: "Filtra bucket interi dopo SUM/COUNT" },
-	{ written: 7, clause: "ORDER BY", exec: 8, role: "Ordina il risultato (vede gli alias SELECT)" },
-	{ written: 8, clause: "LIMIT / OFFSET", exec: 9, role: "Taglia il numero finale di righe" },
-] as const;
+export const getOrderComparisonRows = () =>
+	[
+		{
+			written: 1,
+			clause: "SELECT",
+			exec: 7,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.select"),
+		},
+		{
+			written: 2,
+			clause: "FROM",
+			exec: 1,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.from"),
+		},
+		{
+			written: 3,
+			clause: "JOIN",
+			exec: 2,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.join"),
+		},
+		{
+			written: 4,
+			clause: "WHERE",
+			exec: 3,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.where"),
+		},
+		{
+			written: 5,
+			clause: "GROUP BY",
+			exec: 4,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.groupby"),
+		},
+		{
+			written: 6,
+			clause: "HAVING",
+			exec: 6,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.having"),
+		},
+		{
+			written: 7,
+			clause: "ORDER BY",
+			exec: 8,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.orderby"),
+		},
+		{
+			written: 8,
+			clause: "LIMIT / OFFSET",
+			exec: 9,
+			role: tGlobal("visualizers.groupby.orderComparisonRoles.limit"),
+		},
+	] as const;
 
 export const stripQualifier = (col: string): string => {
 	const cleaned = col.replace(/"/g, "").trim();
