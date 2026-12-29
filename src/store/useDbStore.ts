@@ -332,6 +332,7 @@ export const useDbStore = defineStore('db', () => {
     const groupByAnalysis = ref<GroupByAnalysis | null>(null)
     const groupByPipelineSnapshot = ref<GroupByPipelineSnapshot | null>(null)
     const lastExecutedSql = ref<string>('')
+    const executionId = ref<number>(0)
     const completedChallengeIds = ref<Set<string>>(loadCompletedChallenges())
 
     const isChallengeCompleted = (challengeId: string): boolean => {
@@ -396,6 +397,7 @@ export const useDbStore = defineStore('db', () => {
         const postWhereRows: Record<string, any>[] = []
         const excludedWhereRows: Record<string, any>[] = []
         const postWhereGroupKeys: Record<string, any>[] = []
+        const excludedWhereGroupKeys: Record<string, any>[] = []
 
         for (const row of rows) {
             const ctid = typeof row._ctid === 'string' ? row._ctid : ''
@@ -404,19 +406,20 @@ export const useDbStore = defineStore('db', () => {
                 if (k === '_ctid') continue
                 cleanRow[k] = v
             }
+            const keyMap: Record<string, any> = {}
+            for (const col of analysis.groupByColumns) {
+                const bare = col.includes('.') ? col.split('.').pop()! : col
+                keyMap[col] = col in cleanRow ? cleanRow[col] : cleanRow[bare]
+            }
             preWhereRows.push(cleanRow)
 
             const passed = !analysis.hasWhere || matched.has(ctid)
             if (passed) {
                 postWhereRows.push(cleanRow)
-                const keyMap: Record<string, any> = {}
-                for (const col of analysis.groupByColumns) {
-                    const bare = col.includes('.') ? col.split('.').pop()! : col
-                    keyMap[col] = col in cleanRow ? cleanRow[col] : cleanRow[bare]
-                }
                 postWhereGroupKeys.push(keyMap)
             } else {
                 excludedWhereRows.push(cleanRow)
+                excludedWhereGroupKeys.push(keyMap)
             }
         }
 
@@ -425,6 +428,7 @@ export const useDbStore = defineStore('db', () => {
             postWhereRows,
             excludedWhereRows,
             postWhereGroupKeys,
+            excludedWhereGroupKeys,
             admittedHavingKeys: null,
         }
     }
@@ -455,6 +459,7 @@ export const useDbStore = defineStore('db', () => {
 
     const runQuery = async (sqlString: string, options?: { skipValidation?: boolean }) => {
         if (!isReady.value) return
+        executionId.value += 1
 
         const { meta, error } = analyzeSql(sqlString)
         if (error || !meta) {
@@ -681,9 +686,8 @@ export const useDbStore = defineStore('db', () => {
             affectedRows.value = null
             joinAnalysis.value = null
             groupByPipelineSnapshot.value = null
-            // Su SQLSTATE 42803 preserva groupByAnalysis dall'AST per illuminare la fase bloccata
-            groupByAnalysis.value =
-                errInfo.code === '42803' && meta.groupByAnalysis ? meta.groupByAnalysis : null
+            // Preserva groupByAnalysis dall'AST su qualsiasi errore DB per illuminare la fase bloccata
+            groupByAnalysis.value = meta.groupByAnalysis ?? null
 
             if (!options?.skipValidation) {
                 evaluateChallenges({
@@ -798,6 +802,7 @@ export const useDbStore = defineStore('db', () => {
         groupByAnalysis,
         groupByPipelineSnapshot,
         lastExecutedSql,
+        executionId,
         completedChallengeIds,
         isChallengeCompleted,
         bootDatabase,
