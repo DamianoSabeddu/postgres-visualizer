@@ -19,6 +19,7 @@ import {
 	Maximize2,
 	Minimize2,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { useDbStore } from "../store/useDbStore";
 import { formatSql } from "../services/sqlFormatter";
 import SqlEditor from "../components/editor/SqlEditor.vue";
@@ -28,6 +29,7 @@ import RelationVisualizer from "../components/visualizer/relation/RelationVisual
 import JoinVisualizer from "../components/visualizer/join/JoinVisualizer.vue";
 import GroupByVisualizer from "../components/visualizer/groupby/GroupByVisualizer.vue";
 
+const { t } = useI18n();
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);
 const visibleHints = ref<Record<string, boolean>>({});
@@ -164,38 +166,38 @@ const toggleHint = (challengeId: string) => {
 				<span
 					class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
 				>
-					Editor SQL
+					{{ t("lab.editorTitle") }}
 				</span>
 
 				<div class="flex items-center gap-2">
 					<button
 						@click="handleFormat"
 						:disabled="!dbStore.activeQuery.trim()"
-						title="Formatta SQL (Shift+Alt+F)"
+						:title="t('lab.formatTooltip')"
 						class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
 					>
 						<AlignLeft :size="13" />
-						<span>Formatta</span>
+						<span>{{ t("common.format") }}</span>
 					</button>
 
 					<button
 						@click="handleReset"
 						:disabled="!dbStore.isReady"
-						title="Ripristina lo schema e i dati iniziali"
+						:title="t('lab.resetTooltip')"
 						class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 cursor-pointer"
 					>
 						<RotateCcw :size="13" />
-						<span>Ripristina Dataset</span>
+						<span>{{ t("common.resetDataset") }}</span>
 					</button>
 
 					<button
 						@click="handleExecute"
 						:disabled="!dbStore.isReady"
-						title="Esegui query (Cmd + Invio)"
+						:title="t('lab.runTooltip')"
 						class="flex items-center gap-1.5 px-3 py-1 rounded text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm disabled:opacity-40 cursor-pointer"
 					>
 						<Play :size="13" class="fill-current" />
-						<span>Esegui Query</span>
+						<span>{{ t("common.runQuery") }}</span>
 					</button>
 				</div>
 			</div>
@@ -218,10 +220,11 @@ const toggleHint = (challengeId: string) => {
 				>
 					<span class="flex items-center gap-2 min-w-0">
 						<BookOpen :size="14" class="text-emerald-500 shrink-0" />
-						<span class="truncate"
-							>Guida & Sfide:
-							{{ dbStore.activeConcept.title }}</span
-						>
+						<span class="truncate">{{
+							t("lab.guideTitle", {
+								title: dbStore.activeConcept.title,
+							})
+						}}</span>
 					</span>
 					<span class="flex items-center gap-2 shrink-0">
 						<span
@@ -239,12 +242,12 @@ const toggleHint = (challengeId: string) => {
 								v-if="allChallengesCompleted"
 								:size="12"
 							/>
-							<span
-								>{{ completedChallengesCount }}/{{
-									totalChallenges
-								}}
-								completate</span
-							>
+							<span>{{
+								t("lab.challengesProgress", {
+									completed: completedChallengesCount,
+									total: totalChallenges,
+								})
+							}}</span>
 						</span>
 						<component
 							:is="isGuideOpen ? ChevronDown : ChevronUp"
@@ -300,7 +303,9 @@ const toggleHint = (challengeId: string) => {
 										class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
 									>
 										<CheckCircle2 :size="11" />
-										<span>Completata</span>
+										<span>{{
+											t("lab.challengeCompleted")
+										}}</span>
 									</span>
 									<button
 										@click="toggleHint(challenge.id)"
@@ -309,8 +314,8 @@ const toggleHint = (challengeId: string) => {
 										<Lightbulb :size="12" />
 										<span>{{
 											visibleHints[challenge.id]
-												? "Nascondi"
-												: "Hint"
+												? t("common.hide")
+												: t("common.hint")
 										}}</span>
 									</button>
 								</div>
@@ -339,7 +344,7 @@ const toggleHint = (challengeId: string) => {
 				<span
 					class="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 truncate"
 				>
-					Visualizzatore Esecuzione
+					{{ t("lab.visualizerTitle") }}
 				</span>
 
 				<div class="flex items-center gap-2 shrink-0">
@@ -357,7 +362,7 @@ const toggleHint = (challengeId: string) => {
 							"
 						>
 							<BarChart3 :size="12" />
-							<span>Pipeline & Bucket</span>
+							<span>{{ t("lab.tabs.groupby") }}</span>
 							<span
 								v-if="dbStore.dbError"
 								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
@@ -375,7 +380,7 @@ const toggleHint = (challengeId: string) => {
 							"
 						>
 							<GitMerge :size="12" />
-							<span>Flusso JOIN</span>
+							<span>{{ t("lab.tabs.joins") }}</span>
 						</button>
 
 						<button
@@ -389,7 +394,7 @@ const toggleHint = (challengeId: string) => {
 							"
 						>
 							<GitBranch :size="12" />
-							<span>Relazioni</span>
+							<span>{{ t("lab.tabs.relations") }}</span>
 							<span
 								v-if="dbStore.dbError?.violatedConstraintType === 'FOREIGN KEY'"
 								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
@@ -406,7 +411,7 @@ const toggleHint = (challengeId: string) => {
 							"
 						>
 							<Table :size="12" />
-							<span>Dati & Diff</span>
+							<span>{{ t("lab.tabs.data") }}</span>
 						</button>
 
 						<button
@@ -419,7 +424,7 @@ const toggleHint = (challengeId: string) => {
 							"
 						>
 							<Layers :size="12" />
-							<span>Schema & Vincoli</span>
+							<span>{{ t("lab.tabs.schema") }}</span>
 							<span
 								v-if="dbStore.dbError?.violatedConstraintType"
 								class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"
@@ -431,8 +436,13 @@ const toggleHint = (challengeId: string) => {
 						@click="isVisualizerExpanded = !isVisualizerExpanded"
 						:title="
 							isVisualizerExpanded
-								? 'Ripristina layout 50/50'
-								: 'Espandi visualizzatore (65%)'
+								? t('lab.restoreLayout')
+								: t('lab.expandVisualizer')
+						"
+						:aria-label="
+							isVisualizerExpanded
+								? t('lab.restoreLayout')
+								: t('lab.expandVisualizer')
 						"
 						class="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
 					>
@@ -462,14 +472,16 @@ const toggleHint = (challengeId: string) => {
 						v-if="!dbStore.dbError && isQueryDirty"
 						class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-1.5"
 					>
-						Query modificata: premi
+						{{ t("lab.queryDirtyPrefix") }}
 						<kbd
 							class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
-						oppure clicca
-						<strong class="font-semibold">Esegui Query</strong> per
-						aggiornare i risultati.
+						{{ t("common.orClick") }}
+						<strong class="font-semibold">{{
+							t("common.runQuery")
+						}}</strong>
+						{{ t("lab.queryDirtySuffix") }}
 					</p>
 				</template>
 			</GroupByVisualizer>
@@ -497,11 +509,15 @@ const toggleHint = (challengeId: string) => {
 							/>
 							<AlertCircle v-else :size="14" class="shrink-0" />
 							<span v-if="dbStore.dbError.violatedConstraintType">
-								Vincolo
-								{{ dbStore.dbError.violatedConstraintType }}
-								violato (SQLSTATE {{ dbStore.dbError.code }})
+								{{
+									t("lab.constraintViolated", {
+										type: dbStore.dbError
+											.violatedConstraintType,
+										code: dbStore.dbError.code ?? "",
+									})
+								}}
 							</span>
-							<span v-else>Errore SQL</span>
+							<span v-else>{{ t("lab.sqlError") }}</span>
 						</div>
 						<p
 							v-if="dbStore.dbError.friendlyExplanation"
@@ -518,14 +534,15 @@ const toggleHint = (challengeId: string) => {
 						</p>
 					</div>
 					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
-						Premi
+						{{ t("common.pressKeyPrefix") }}
 						<kbd
 							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
-						oppure clicca
-						<strong class="text-gray-600 dark:text-gray-300"
-							>Esegui Query</strong
+						{{ t("common.orClick") }}
+						<strong class="text-gray-600 dark:text-gray-300">{{
+							t("common.runQuery")
+						}}</strong
 						>.
 					</p>
 				</template>
@@ -554,11 +571,15 @@ const toggleHint = (challengeId: string) => {
 							/>
 							<AlertCircle v-else :size="14" class="shrink-0" />
 							<span v-if="dbStore.dbError.violatedConstraintType">
-								Vincolo
-								{{ dbStore.dbError.violatedConstraintType }}
-								violato (SQLSTATE {{ dbStore.dbError.code }})
+								{{
+									t("lab.constraintViolated", {
+										type: dbStore.dbError
+											.violatedConstraintType,
+										code: dbStore.dbError.code ?? "",
+									})
+								}}
 							</span>
-							<span v-else>Errore SQL</span>
+							<span v-else>{{ t("lab.sqlError") }}</span>
 						</div>
 						<p class="text-[11px]">{{ dbStore.dbError.message }}</p>
 						<p
@@ -572,14 +593,15 @@ const toggleHint = (challengeId: string) => {
 						v-else-if="!dbStore.dbError"
 						class="text-xs text-gray-400 dark:text-gray-500"
 					>
-						Premi
+						{{ t("common.pressKeyPrefix") }}
 						<kbd
 							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
-						oppure clicca
-						<strong class="text-gray-600 dark:text-gray-300"
-							>Esegui Query</strong
+						{{ t("common.orClick") }}
+						<strong class="text-gray-600 dark:text-gray-300">{{
+							t("common.runQuery")
+						}}</strong
 						>.
 					</p>
 				</template>
@@ -608,13 +630,15 @@ const toggleHint = (challengeId: string) => {
 							/>
 							<AlertCircle v-else :size="14" class="shrink-0" />
 							<span v-if="dbStore.dbError.violatedConstraintType">
-								Vincolo
 								{{
-									dbStore.dbError.violatedConstraintType
+									t("lab.constraintViolated", {
+										type: dbStore.dbError
+											.violatedConstraintType,
+										code: dbStore.dbError.code ?? "",
+									})
 								}}
-								violato (SQLSTATE {{ dbStore.dbError.code }})
 							</span>
-							<span v-else>Errore PostgreSQL</span>
+							<span v-else>{{ t("lab.postgresError") }}</span>
 						</div>
 						<p
 							v-if="dbStore.dbError.friendlyExplanation"
@@ -631,14 +655,15 @@ const toggleHint = (challengeId: string) => {
 						</p>
 					</div>
 					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
-						Premi
+						{{ t("common.pressKeyPrefix") }}
 						<kbd
 							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
-						oppure clicca
-						<strong class="text-gray-600 dark:text-gray-300"
-							>Esegui Query</strong
+						{{ t("common.orClick") }}
+						<strong class="text-gray-600 dark:text-gray-300">{{
+							t("common.runQuery")
+						}}</strong
 						>.
 					</p>
 				</template>
@@ -686,14 +711,15 @@ const toggleHint = (challengeId: string) => {
 										dbStore.dbError.violatedConstraintType
 									"
 								>
-									Vincolo
 									{{
-										dbStore.dbError.violatedConstraintType
+										t("lab.constraintViolated", {
+											type: dbStore.dbError
+												.violatedConstraintType,
+											code: dbStore.dbError.code ?? "",
+										})
 									}}
-									violato (SQLSTATE
-									{{ dbStore.dbError.code }})
 								</span>
-								<span v-else>Errore SQL</span>
+								<span v-else>{{ t("lab.sqlError") }}</span>
 							</div>
 
 							<button
@@ -701,7 +727,7 @@ const toggleHint = (challengeId: string) => {
 								@click="activePanel = 'schema'"
 								class="px-2 py-0.5 rounded text-[11px] font-sans font-semibold bg-red-600 hover:bg-red-500 text-white transition-colors cursor-pointer"
 							>
-								Ispeziona nello Schema →
+								{{ t("lab.inspectInSchema") }}
 							</button>
 						</div>
 						<p
@@ -719,14 +745,15 @@ const toggleHint = (challengeId: string) => {
 						</p>
 					</div>
 					<p v-else class="text-xs text-gray-400 dark:text-gray-500">
-						Premi
+						{{ t("common.pressKeyPrefix") }}
 						<kbd
 							class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 font-mono text-[10px]"
 							>⌘ + ↵</kbd
 						>
-						oppure clicca
-						<strong class="text-gray-600 dark:text-gray-300"
-							>Esegui Query</strong
+						{{ t("common.orClick") }}
+						<strong class="text-gray-600 dark:text-gray-300">{{
+							t("common.runQuery")
+						}}</strong
 						>.
 					</p>
 				</template>

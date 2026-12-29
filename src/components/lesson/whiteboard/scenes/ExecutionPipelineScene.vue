@@ -6,6 +6,7 @@ import {
 	CheckCircle2,
 	XCircle,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { WhiteboardScene } from "../../../../curriculum/types";
 import type { NavDirection } from "../composables/tableFlowResolver";
 
@@ -20,6 +21,8 @@ defineProps<{
 	direction: NavDirection;
 	reducedMotion: boolean;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -37,7 +40,7 @@ defineProps<{
 			<p
 				class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
 			>
-				Ordine reale di esecuzione PostgreSQL
+				{{ t("whiteboard.execOrderHeading") }}
 			</p>
 			<div class="overflow-x-auto pb-1">
 				<div class="flex items-center gap-1.5 min-w-max py-0.5 px-0.5">
@@ -109,8 +112,8 @@ defineProps<{
 				<div
 					class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/60 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
 				>
-					<span>Come la scrivi (Ordine SQL)</span>
-					<span>Quando PostgreSQL la esegue (Step reale)</span>
+					<span>{{ t("whiteboard.writtenSqlCol") }}</span>
+					<span>{{ t("whiteboard.execStepCol") }}</span>
 				</div>
 				<div class="divide-y divide-gray-100 dark:divide-gray-800/80">
 					<div
@@ -151,7 +154,11 @@ defineProps<{
 										: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
 								"
 							>
-								Step {{ row.execStep }}
+								{{
+									t("common.stepNum", {
+										step: row.execStep,
+									})
+								}}
 							</span>
 						</div>
 					</div>
@@ -183,7 +190,11 @@ defineProps<{
 					<span
 						class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-red-600 text-white"
 					>
-						SQLSTATE {{ scene.errorBlock.sqlState }}
+						{{
+							t("common.sqlState", {
+								code: scene.errorBlock.sqlState,
+							})
+						}}
 					</span>
 				</div>
 				<p
@@ -238,7 +249,7 @@ defineProps<{
 								<th
 									class="px-2.5 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
 								>
-									Stato
+									{{ t("common.status") }}
 								</th>
 								<th
 									v-for="col in scene.inputStage.columns"
@@ -270,20 +281,22 @@ defineProps<{
 										class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 transition-colors duration-300"
 									>
 										<XCircle :size="10" />
-										{{ r.badge || "Scartata" }}
+										{{
+											r.badge || t("common.excludedRow")
+										}}
 									</span>
 									<span
 										v-else-if="r.status === 'kept'"
 										class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors duration-300"
 									>
 										<CheckCircle2 :size="10" />
-										{{ r.badge || "Passa" }}
+										{{ r.badge || t("common.passes") }}
 									</span>
 									<span
 										v-else
 										class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-sans font-medium bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors duration-300"
 									>
-										{{ r.badge || "In tabella" }}
+										{{ r.badge || t("common.inTable") }}
 									</span>
 								</td>
 								<td
@@ -371,7 +384,7 @@ defineProps<{
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
 								>
 									<CheckCircle2 :size="10" />
-									{{ b.statusBadge || "Ammesso" }}
+									{{ b.statusBadge || t("common.accepted") }}
 								</span>
 								<span
 									v-else-if="b.status === 'rejected'"
@@ -379,7 +392,10 @@ defineProps<{
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 								>
 									<XCircle :size="10" />
-									{{ b.statusBadge || "Scartato da HAVING" }}
+									{{
+										b.statusBadge ||
+										t("whiteboard.rejectedByHaving")
+									}}
 								</span>
 							</Transition>
 						</div>
@@ -456,7 +472,7 @@ defineProps<{
 						<span
 							class="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-200"
 						>
-							{{ scene.outputTitle || "Risultato Finale" }}
+							{{ scene.outputTitle || t("common.finalResult") }}
 						</span>
 					</div>
 					<div

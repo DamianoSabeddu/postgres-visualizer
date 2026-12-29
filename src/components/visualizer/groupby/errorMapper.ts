@@ -7,20 +7,11 @@ import {
 	type DbErrorInfo,
 	type SqlErrorMessageKey,
 } from "../../../services/sqlErrorCatalog";
+import { tGlobal } from "../../../i18n";
 import type { GroupByPipelineError, PipelineStageId } from "./types";
 
-const STAGE_TITLES: Record<PipelineStageId | "syntax", string> = {
-	syntax: "Sintassi SQL",
-	from: "Step 1 · FROM",
-	join: "Step 2 · JOIN",
-	where: "Step 3 · WHERE",
-	groupby: "Step 4 · GROUP BY",
-	aggregates: "Step 5 · Aggregazioni",
-	having: "Step 6 · HAVING",
-	select: "Step 7 · SELECT",
-	orderby: "Step 8 · ORDER BY",
-	limit: "Step 9 · LIMIT",
-};
+const getStageTitle = (stage: PipelineStageId | "syntax"): string =>
+	tGlobal(`visualizers.groupby.stageTitles.${stage}`);
 
 const containsIdentifier = (
 	source: string | null | undefined,
@@ -91,7 +82,8 @@ export const mapGroupByPipelineError = (
 	if (!lastError) return null;
 
 	const code = lastError.code;
-	const msg = lastError.message || "Errore durante l'esecuzione della query.";
+	const msg =
+		lastError.message || tGlobal("sqlErrors.genericPipelineMessage");
 
 	// 1. SQLSTATE 42803 — Regola GROUP BY o aggregazione dentro WHERE
 	if (code === "42803") {
@@ -103,7 +95,7 @@ export const mapGroupByPipelineError = (
 			const key: SqlErrorMessageKey = "sqlError.42803.aggregateInWhere";
 			return {
 				blockedStage: "where",
-				stageTitle: STAGE_TITLES.where,
+				stageTitle: getStageTitle("where"),
 				sqlState: "42803",
 				headline: resolveSqlErrorHeadline(key),
 				tip: lastError.friendlyExplanation || resolveSqlErrorTip(key),
@@ -116,7 +108,7 @@ export const mapGroupByPipelineError = (
 			const key: SqlErrorMessageKey = "sqlError.42803.aggregateInGroupBy";
 			return {
 				blockedStage: "groupby",
-				stageTitle: STAGE_TITLES.groupby,
+				stageTitle: getStageTitle("groupby"),
 				sqlState: "42803",
 				headline: resolveSqlErrorHeadline(key),
 				tip: resolveSqlErrorTip(key),
@@ -128,7 +120,7 @@ export const mapGroupByPipelineError = (
 		const key: SqlErrorMessageKey = "sqlError.42803.generic";
 		return {
 			blockedStage: "groupby",
-			stageTitle: STAGE_TITLES.groupby,
+			stageTitle: getStageTitle("groupby"),
 			sqlState: "42803",
 			headline: resolveSqlErrorHeadline(key),
 			tip: lastError.friendlyExplanation || resolveSqlErrorTip(key),
@@ -152,14 +144,15 @@ export const mapGroupByPipelineError = (
 				: stage === "having"
 					? "sqlError.42703.undefinedColumnHaving"
 					: "sqlError.42703.undefinedColumn";
+		const stageTitle = getStageTitle(stage);
 
 		return {
 			blockedStage: stage,
-			stageTitle: STAGE_TITLES[stage],
+			stageTitle,
 			sqlState: "42703",
 			headline: resolveSqlErrorHeadline(key, {
 				column: missingCol,
-				stageTitle: STAGE_TITLES[stage],
+				stageTitle,
 			}),
 			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
@@ -178,14 +171,15 @@ export const mapGroupByPipelineError = (
 				? "join"
 				: "from";
 		const key: SqlErrorMessageKey = "sqlError.42P01.undefinedTable";
+		const stageTitle = getStageTitle(stage);
 
 		return {
 			blockedStage: stage,
-			stageTitle: STAGE_TITLES[stage],
+			stageTitle,
 			sqlState: "42P01",
 			headline: resolveSqlErrorHeadline(key, {
 				table: missingTable,
-				stageTitle: STAGE_TITLES[stage],
+				stageTitle,
 			}),
 			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
@@ -202,7 +196,7 @@ export const mapGroupByPipelineError = (
 		const key: SqlErrorMessageKey = "sqlError.42601.syntax";
 		return {
 			blockedStage: stage,
-			stageTitle: STAGE_TITLES[stage],
+			stageTitle: getStageTitle(stage),
 			sqlState: code ?? "42601",
 			headline: resolveSqlErrorHeadline(key),
 			tip: resolveSqlErrorTip(key),
@@ -222,13 +216,14 @@ export const mapGroupByPipelineError = (
 		const key: SqlErrorMessageKey = isAggFunc
 			? "sqlError.typeMismatch.aggregate"
 			: "sqlError.typeMismatch.value";
+		const stageTitle = getStageTitle(stage);
 
 		return {
 			blockedStage: stage,
-			stageTitle: STAGE_TITLES[stage],
+			stageTitle,
 			sqlState: code,
 			headline: resolveSqlErrorHeadline(key, {
-				stageTitle: STAGE_TITLES[stage],
+				stageTitle,
 			}),
 			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
@@ -240,7 +235,9 @@ export const mapGroupByPipelineError = (
 	const fallbackKey: SqlErrorMessageKey = "sqlError.generic.execution";
 	return {
 		blockedStage: "syntax",
-		stageTitle: code ? `Errore SQLSTATE ${code}` : "Errore SQL",
+		stageTitle: code
+			? tGlobal("sqlErrors.unknownSqlStateTitle", { code })
+			: tGlobal("lab.sqlError"),
 		sqlState: code,
 		headline: resolveSqlErrorHeadline(fallbackKey),
 		tip: lastError.friendlyExplanation || resolveSqlErrorTip(fallbackKey),

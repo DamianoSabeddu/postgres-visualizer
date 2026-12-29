@@ -7,18 +7,21 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 ## Project Structure
 
 ```text
+├─ scripts
+│  └─ check-i18n.mjs       # Verifies 100% IT/EN key parity, placeholders & special chars
 ├─ src
-│  ├─ composables          # Shared reactive utilities (reduced motion, timers, scroll reveal, SVG curves)
+│  ├─ composables          # Shared reactive utilities (locale, reduced motion, timers, scroll reveal, SVG curves)
 │  ├─ components
 │  │  ├─ editor            # SqlEditor.vue – CodeMirror 6 wrapper with SQL highlighting
 │  │  ├─ lesson
 │  │  │  └─ whiteboard     # ConceptWhiteboard.vue shell, Magic Move composables & scene components
 │  │  └─ visualizer        # Live Lab visualizers (Table, Schema, join/, relation/, groupby/)
 │  ├─ curriculum           # Modular content packs per phase/step (types.ts, shared/, phase-1..5/, index.ts)
+│  ├─ i18n                 # vue-i18n setup & 8 modular IT/EN namespaces (common, nav, roadmap, lesson, whiteboard, lab, visualizers, sqlErrors)
 │  ├─ services
 │  │  ├─ ast               # Domain-split SQL AST parsing (types, utils, join, groupby, core, index)
 │  │  ├─ db.ts             # Singleton PGlite wrapper (init, schema reset, ctid queries)
-│  │  ├─ sqlErrorCatalog.ts # Single i18n-ready catalog for PostgreSQL SQLSTATE errors
+│  │  ├─ sqlErrorCatalog.ts # Single localized catalog for PostgreSQL SQLSTATE errors
 │  │  └─ sqlFormatter.ts   # SQL pretty-printer for the playground editor
 │  ├─ store
 │  │  ├─ dbStoreHelpers.ts # Pure DML row-diff, challenge storage & snapshot helpers
@@ -27,7 +30,7 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 │  │  ├─ HomeView.vue      # Split-screen SQL playground + collapsible challenges panel
 │  │  ├─ LessonView.vue    # Interactive theory, clickable SQL anatomy & whiteboard
 │  │  └─ RoadmapView.vue   # Concept roadmap grouped by topic area
-│  ├─ App.vue              # App shell (sidebar navigation, header, PGlite status, theme)
+│  ├─ App.vue              # App shell (sidebar navigation, header, IT/EN toggle, PGlite status, theme)
 │  └─ main.ts
 ├─ package.json
 └─ vite.config.ts
@@ -60,11 +63,12 @@ npm run dev
 
 Open `http://localhost:5173` in your browser.
 
-### Type-Check & Production Build
+### Type-Check, i18n Check & Production Build
 
 ```bash
-npm run build     # runs vue-tsc -b && vite build
-npm run preview   # preview the production bundle locally
+npm run check:i18n # verifies IT/EN dictionary parity and placeholders
+npm run build      # runs npm run check:i18n && vue-tsc -b && vite build
+npm run preview    # preview the production bundle locally
 ```
 
 ## Architecture Overview

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Table, Key, Link2, GitMerge } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { ForeignKeyRelation, TableSnapshot } from "../../../services/db";
 import type { DbErrorInfo } from "../../../services/sqlErrorCatalog";
 import {
@@ -17,6 +18,8 @@ defineProps<{
 	resultColumns: string[];
 	lastError?: DbErrorInfo | null;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -27,17 +30,18 @@ defineProps<{
 			class="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300"
 		>
 			<GitMerge :size="15" />
-			<span>Nessuna JOIN attiva nell’ultima query</span>
+			<span>{{ t("visualizers.join.emptyTitle") }}</span>
 		</div>
 		<p
 			class="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed"
 		>
-			Scrivi una query con
+			{{ t("visualizers.join.emptyIntroPrefix") }}
 			<code class="font-mono font-semibold">INNER JOIN</code>,
 			<code class="font-mono font-semibold">LEFT JOIN</code>,
-			<code class="font-mono font-semibold">RIGHT JOIN</code> o
-			<code class="font-mono font-semibold">CROSS JOIN</code> tra le tabelle qui
-			sotto per vedere gli archi di abbinamento riga per riga.
+			<code class="font-mono font-semibold">RIGHT JOIN</code>
+			{{ t("visualizers.join.emptyIntroOr") }}
+			<code class="font-mono font-semibold">CROSS JOIN</code>
+			{{ t("visualizers.join.emptyIntroSuffix") }}
 		</p>
 	</div>
 
@@ -57,7 +61,12 @@ defineProps<{
 					<span>{{ tbl }}</span>
 				</span>
 				<span class="font-mono text-[10px] text-gray-500 dark:text-gray-400">
-					{{ tablesData[tbl]?.rows.length ?? 0 }} righe
+					{{ tablesData[tbl]?.rows.length ?? 0 }}
+					{{
+						(tablesData[tbl]?.rows.length ?? 0) === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 			<div class="overflow-x-auto">
@@ -124,7 +133,11 @@ defineProps<{
 			class="px-3.5 py-2 border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900/90 flex items-center justify-between"
 		>
 			<span class="text-xs font-semibold text-gray-700 dark:text-gray-200">
-				Risultato Query ({{ queryResult.length }} righe)
+				{{
+					t("visualizers.join.singleQueryResult", {
+						count: queryResult.length,
+					})
+				}}
 			</span>
 		</div>
 		<div class="overflow-x-auto">

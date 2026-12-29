@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Layers, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	GroupByMotionBucket,
 	GroupByMotionMode,
@@ -24,6 +25,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	(e: "flip-active", active: boolean): void;
 }>();
+
+const { t } = useI18n();
 
 const { scheduleTimer, scheduleRaf, clearAll } = useStepTimers();
 
@@ -257,7 +260,11 @@ onBeforeUnmount(() => {
 				<span
 					class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 				>
-					{{ scene.rows.length }} righe in 1 tabella
+					{{
+						t("whiteboard.motion.rowsInOneTable", {
+							count: scene.rows.length,
+						})
+					}}
 				</span>
 			</div>
 
@@ -314,8 +321,8 @@ onBeforeUnmount(() => {
 					<span>
 						{{
 							renderedMode === "groupby-calc"
-								? "Aggregazioni calcolate dentro ciascun bucket"
-								: "3 bucket creati da GROUP BY categoria"
+								? t("whiteboard.motion.bucketsAggCalculated")
+								: t("whiteboard.motion.bucketsCreatedByGroup")
 						}}
 					</span>
 				</span>
@@ -356,7 +363,11 @@ onBeforeUnmount(() => {
 							class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 						>
 							{{ bucket.rowIds.length }}
-							{{ bucket.rowIds.length === 1 ? "riga" : "righe" }}
+							{{
+								bucket.rowIds.length === 1
+									? t("common.row")
+									: t("common.rows")
+							}}
 						</span>
 					</div>
 
@@ -420,7 +431,7 @@ onBeforeUnmount(() => {
 								v-else
 								class="font-mono text-[10px] text-gray-400 dark:text-gray-500 py-0.5"
 							>
-								Calcolo in corso…
+								{{ t("common.computing") }}
 							</div>
 						</Transition>
 					</div>

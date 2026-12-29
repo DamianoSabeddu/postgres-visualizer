@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Key, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { SkeletonCol, WhiteboardScene } from "../../../../curriculum/types";
 
 type SchemaSkeletonSceneData = Extract<
@@ -10,6 +11,8 @@ type SchemaSkeletonSceneData = Extract<
 defineProps<{
 	scene: SchemaSkeletonSceneData;
 }>();
+
+const { t } = useI18n();
 
 const getSkeletonCardClass = (status: SkeletonCol["status"]) => {
 	switch (status) {
@@ -42,9 +45,12 @@ const getSkeletonCardClass = (status: SkeletonCol["status"]) => {
 				class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 			>
 				{{
-					scene.columns.filter((c) => c.status !== "dropped").length
+					t("whiteboard.activeColumns", {
+						count: scene.columns.filter(
+							(c) => c.status !== "dropped",
+						).length,
+					})
 				}}
-				colonne attive
 			</span>
 		</div>
 
@@ -74,13 +80,13 @@ const getSkeletonCardClass = (status: SkeletonCol["status"]) => {
 								v-if="col.status === 'added'"
 								class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
 							>
-								+ NUOVA
+								{{ t("common.newBadge") }}
 							</span>
 							<span
 								v-else-if="col.status === 'dropped'"
 								class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-red-200/80 dark:bg-red-900 text-red-800 dark:text-red-200 no-underline"
 							>
-								- RIMOSSA
+								{{ t("common.removedBadge") }}
 							</span>
 						</div>
 						<div
@@ -92,7 +98,10 @@ const getSkeletonCardClass = (status: SkeletonCol["status"]) => {
 					<div
 						class="pt-1.5 border-t border-dashed border-gray-200 dark:border-gray-700 font-mono text-[10px] text-gray-400 dark:text-gray-500"
 					>
-						{{ col.placeholder || "valore…" }}
+						{{
+							col.placeholder ||
+							t("common.valuePlaceholderEllipsis")
+						}}
 					</div>
 				</div>
 			</div>

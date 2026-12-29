@@ -1,4 +1,5 @@
 import { parse, toSql } from 'pgsql-ast-parser'
+import { tGlobal } from '../../i18n'
 import { extractGroupByAnalysis } from './groupby'
 import { extractJoinAnalysis } from './join'
 import type {
@@ -29,13 +30,21 @@ const classifyStatement = (type: string): OperationCategory => {
 export const analyzeSql = (sqlString: string): AstAnalysisResult => {
     const trimmed = sqlString.trim()
     if (!trimmed) {
-        return { meta: null, error: 'Inserisci una query SQL prima di eseguire.' }
+        return {
+            meta: null,
+            error: tGlobal('sqlErrors.ast.emptyQuery'),
+            errorKind: 'emptyQuery',
+        }
     }
 
     try {
         const ast = parse(trimmed)
         if (!ast || ast.length === 0) {
-            return { meta: null, error: 'Nessuna istruzione SQL valida trovata.' }
+            return {
+                meta: null,
+                error: tGlobal('sqlErrors.ast.noValidStatement'),
+                errorKind: 'noValidStatement',
+            }
         }
 
         const firstStatement: any = ast[0]
@@ -135,9 +144,12 @@ export const analyzeSql = (sqlString: string): AstAnalysisResult => {
             error: null,
         }
     } catch (err: any) {
+        const rawMessage = String(err?.message ?? '')
         return {
             meta: null,
-            error: `Errore di sintassi SQL: ${err.message}`,
+            error: tGlobal('sqlErrors.ast.syntaxError', { message: rawMessage }),
+            errorKind: 'syntaxError',
+            rawErrorMessage: rawMessage,
         }
     }
 }

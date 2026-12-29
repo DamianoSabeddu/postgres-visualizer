@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch, type Ref } from "vue";
 import type { FlowRow, WhiteboardFrame } from "../../../../curriculum/types";
 import { useStepTimers } from "../../../../composables/useStepTimers";
+import { currentLocale } from "../../../../i18n";
 import {
 	BASE_DURATION_MS,
 	buildTimingVars,
@@ -348,6 +349,17 @@ export function useTableFlowMagicMove(options: UseTableFlowMagicMoveOptions) {
 	watch(options.reducedMotion, (reduced) => {
 		if (reduced && mmPhase.value !== "idle") {
 			settleTableFlow(mmActiveMeta.value);
+		}
+	});
+
+	watch(currentLocale, () => {
+		const refreshed = resolveEffectiveTableFlow(
+			options.frames.value,
+			options.frameIndex.value,
+		);
+		if (refreshed) {
+			settleTableFlow(refreshed);
+			lastSettledTableFlow = refreshed;
 		}
 	});
 

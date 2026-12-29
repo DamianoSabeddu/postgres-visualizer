@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { CheckCircle2, XCircle } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	GroupByMotionMode,
 	GroupByMotionSceneData,
@@ -17,6 +18,8 @@ const props = defineProps<{
 	direction: "forward" | "back";
 	reducedMotion: boolean;
 }>();
+
+const { t } = useI18n();
 
 const { scheduleTimer, clearAll } = useStepTimers();
 
@@ -103,12 +106,12 @@ watch(
 					<span
 						class="text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200"
 					>
-						Come la scrivi
+						{{ t("whiteboard.motion.howYouWriteIt") }}
 					</span>
 					<span
 						class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 					>
-						ordine del codice SQL
+						{{ t("whiteboard.motion.sqlCodeOrder") }}
 					</span>
 				</div>
 
@@ -153,7 +156,9 @@ watch(
 									: 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700'
 							"
 						>
-							<span>Step {{ item.execStep }}</span>
+							<span>{{
+								t("common.stepNum", { step: item.execStep })
+							}}</span>
 						</span>
 					</div>
 				</div>
@@ -169,12 +174,12 @@ watch(
 					<span
 						class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200"
 					>
-						Come la esegue PostgreSQL
+						{{ t("whiteboard.motion.howPostgresRunsIt") }}
 					</span>
 					<span
 						class="font-mono text-[10px] text-emerald-700/80 dark:text-emerald-300/80"
 					>
-						ordine reale 1 → 8
+						{{ t("whiteboard.motion.realOrderRange") }}
 					</span>
 				</div>
 
@@ -217,7 +222,7 @@ watch(
 								v-if="item.isKeyJump"
 								class="px-1.5 py-0.2 rounded text-[9px] font-sans font-bold bg-amber-200/90 dark:bg-amber-900/80 text-amber-950 dark:text-amber-100 shrink-0"
 							>
-								scritta 1ª!
+								{{ t("whiteboard.motion.writtenFirst") }}
 							</span>
 						</div>
 
@@ -243,12 +248,12 @@ watch(
 					<span
 						class="text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200"
 					>
-						Il viaggio dei dati su vendite
+						{{ t("whiteboard.motion.dataJourneyTitle") }}
 					</span>
 					<span
 						class="font-mono text-[10px] text-gray-500 dark:text-gray-400"
 					>
-						8 righe → 2 gruppi ordinati
+						{{ t("whiteboard.motion.dataJourneySummary") }}
 					</span>
 				</div>
 

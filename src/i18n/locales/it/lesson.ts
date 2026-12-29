@@ -1,0 +1,17 @@
+export default {
+	skipToLab: "Salta direttamente al Laboratorio",
+	anatomyHint: "Clicca un blocco per capire a cosa serve",
+	whiteboardTitle: "Visualizzazione Passo-Passo",
+	keyboardHint: "Usa ← / → per scorrere",
+	prevConcept: "Concetto precedente",
+	nextConcept: "Prossimo: {label}",
+	goToSummary: "Vai al Riassunto",
+	summaryTitle: "Riassunto della Lezione",
+	goldenRuleTitle: "Regola d’oro",
+	ctaTitle: "Pronto a mettere le mani su PostgreSQL?",
+	ctaBodyPrefix: "Il database PGlite è già pronto con il dataset",
+	ctaBodySuffix: "e {count} sfide guidate.",
+	openLab: "Apri Laboratorio Pratico",
+	fallbackText: "La lezione teorica per questo argomento è in preparazione.",
+	goToLab: "Vai al Laboratorio",
+} as const;

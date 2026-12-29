@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRef } from "vue";
 import { ArrowDown, ArrowRight, Sparkles, Table } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { WhiteboardFrame } from "../../../../curriculum/types";
 import { useTableFlowMagicMove } from "../composables/useTableFlowMagicMove";
 import type { NavDirection } from "../composables/tableFlowResolver";
@@ -12,6 +13,8 @@ const props = defineProps<{
 	reducedMotion: boolean;
 	conceptGeneration: number;
 }>();
+
+const { t } = useI18n();
 
 const rootRef = ref<HTMLElement | null>(null);
 
@@ -97,7 +100,11 @@ const secondaryOutputKey = computed(() => {
 					"
 				>
 					{{ mmActiveMeta.rows.length }}
-					{{ mmActiveMeta.rows.length === 1 ? "riga" : "righe" }}
+					{{
+						mmActiveMeta.rows.length === 1
+							? t("common.row")
+							: t("common.rows")
+					}}
 				</span>
 			</div>
 
@@ -200,19 +207,19 @@ const secondaryOutputKey = computed(() => {
 												v-if="row.data.status === 'inserted'"
 												class="w-fit px-1.5 py-0.5 rounded font-bold bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
 											>
-												+ INSERTED
+												{{ t("common.insertedTag") }}
 											</span>
 											<span
 												v-else-if="row.data.status === 'updated'"
 												class="w-fit px-1.5 py-0.5 rounded font-bold bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200"
 											>
-												~ UPDATED
+												{{ t("common.updatedTag") }}
 											</span>
 											<span
 												v-else-if="row.data.status === 'deleted'"
 												class="w-fit px-1.5 py-0.5 rounded font-bold bg-red-200/80 dark:bg-red-900 text-red-800 dark:text-red-200 no-underline"
 											>
-												- DELETED
+												{{ t("common.deletedTag") }}
 											</span>
 											<span
 												v-if="row.data.prevCtid && row.data.ctid"
@@ -317,7 +324,9 @@ const secondaryOutputKey = computed(() => {
 						class="px-3.5 py-2 bg-emerald-50/80 dark:bg-emerald-950/40 border-b border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
 					>
 						<Sparkles :size="13" />
-						<span>{{ mmActiveMeta.outputTitle || "Risultato" }}</span>
+						<span>{{
+							mmActiveMeta.outputTitle || t("common.result")
+						}}</span>
 					</div>
 					<div class="overflow-x-auto">
 						<table

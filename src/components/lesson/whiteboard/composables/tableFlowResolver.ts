@@ -3,6 +3,7 @@ import type {
 	FlowRow,
 	WhiteboardFrame,
 } from "../../../../curriculum/types";
+import { tGlobal } from "../../../../i18n";
 
 export type NavDirection = "forward" | "back";
 export type MagicItemState = "entering" | "staying" | "exiting";
@@ -352,11 +353,13 @@ export const resolveEffectiveTableFlow = (
 		? [
 				{
 					key: INFO_COL_KEY,
-					label: hasCtid ? "INFO (interno)" : "STATO",
+					label: hasCtid
+						? tGlobal("whiteboard.infoColInternal")
+						: tGlobal("whiteboard.infoColStatus"),
 					isInfo: true,
 					infoTooltip: hasCtid
-						? "ctid (pagina, riga) è l’indirizzo fisico interno di PostgreSQL su disco: non è una colonna della tabella, ma mostra quando Postgres crea una nuova versione della riga."
-						: "Stato della modifica applicata alla riga (INSERT / UPDATE / DELETE).",
+						? tGlobal("whiteboard.ctidTooltip")
+						: tGlobal("whiteboard.dmlStatusTooltip"),
 				},
 				...normalizedDataCols,
 			]

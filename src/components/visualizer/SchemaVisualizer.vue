@@ -14,6 +14,7 @@ import {
 	Code2,
 	Info,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { TableSchema, TableColumnSchema } from "../../services/db";
 import type { DbErrorInfo } from "../../store/useDbStore";
 
@@ -34,6 +35,7 @@ const props = defineProps<{
 	dbError?: DbErrorInfo | null;
 }>();
 
+const { t } = useI18n();
 const showTechDetails = ref(false);
 
 watch(
@@ -74,7 +76,7 @@ const formatDataType = (raw: string): string => {
 
 const formatDefaultValue = (raw: string | null): string | null => {
 	if (!raw) return null;
-	if (raw.startsWith("nextval(")) return "Auto-incremento";
+	if (raw.startsWith("nextval(")) return t("visualizers.schema.autoIncrement");
 	return raw
 		.replace(/::character varying/g, "")
 		.replace(/::text/g, "")
@@ -108,7 +110,11 @@ const displayColumns = computed<DisplayColumn[]>(() => {
 
 	const list: DisplayColumn[] = props.schema.columns.map((col) => {
 		if (isNewTable) {
-			return { status: "added", column: col, changes: ["Nuova colonna"] };
+			return {
+				status: "added",
+				column: col,
+				changes: [t("visualizers.schema.newColumn")],
+			};
 		}
 
 		if (isSameTableDiff) {
@@ -117,40 +123,50 @@ const displayColumns = computed<DisplayColumn[]>(() => {
 				return {
 					status: "added",
 					column: col,
-					changes: ["Colonna aggiunta"],
+					changes: [t("visualizers.schema.columnAdded")],
 				};
 			}
 
 			const changes: string[] = [];
 			if (oldCol.dataType !== col.dataType) {
 				changes.push(
-					`Tipo: ${formatDataType(oldCol.dataType)} → ${formatDataType(col.dataType)}`,
+					t("visualizers.schema.typeChanged", {
+						before: formatDataType(oldCol.dataType),
+						after: formatDataType(col.dataType),
+					}),
 				);
 			}
 			if (oldCol.notNull !== col.notNull) {
 				changes.push(
 					col.notNull
-						? "Resa obbligatoria (NOT NULL)"
-						: "Resa opzionale",
+						? t("visualizers.schema.madeRequired")
+						: t("visualizers.schema.madeOptional"),
 				);
 			}
 			if (oldCol.defaultValue !== col.defaultValue) {
 				changes.push(
-					`Default: ${formatDefaultValue(oldCol.defaultValue) ?? "nessuno"} → ${formatDefaultValue(col.defaultValue) ?? "nessuno"}`,
+					t("visualizers.schema.defaultChanged", {
+						before:
+							formatDefaultValue(oldCol.defaultValue) ??
+							t("common.none"),
+						after:
+							formatDefaultValue(col.defaultValue) ??
+							t("common.none"),
+					}),
 				);
 			}
 			if (oldCol.isUnique !== col.isUnique) {
 				changes.push(
 					col.isUnique
-						? "Aggiunto vincolo Unico"
-						: "Rimosso vincolo Unico",
+						? t("visualizers.schema.uniqueAdded")
+						: t("visualizers.schema.uniqueRemoved"),
 				);
 			}
 			if (
 				oldCol.checkExpressions.join("|") !==
 				col.checkExpressions.join("|")
 			) {
-				changes.push("Regola CHECK aggiornata");
+				changes.push(t("visualizers.schema.checkUpdated"));
 			}
 
 			return {
@@ -170,7 +186,7 @@ const displayColumns = computed<DisplayColumn[]>(() => {
 				list.push({
 					status: "dropped",
 					column: oldCol,
-					changes: ["Colonna rimossa"],
+					changes: [t("visualizers.schema.columnRemoved")],
 				});
 			}
 		}
@@ -258,7 +274,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 				class="inline-flex items-center gap-1.5 font-semibold text-gray-500 dark:text-gray-400"
 			>
 				<Database :size="13" />
-				<span>Tabelle create:</span>
+				<span>{{ t("visualizers.schema.createdTables") }}</span>
 			</span>
 			<span
 				v-for="tbl in publicTables"
@@ -285,24 +301,25 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 			/>
 			<div class="space-y-1 leading-relaxed">
 				<p class="font-semibold">
-					Tabella
-					<code class="font-mono">{{ schema.tableName }}</code> già
-					esistente: <code class="font-mono">IF NOT EXISTS</code> ha
-					saltato il comando.
+					{{ t("visualizers.schema.skippedTitlePrefix") }}
+					<code class="font-mono">{{ schema.tableName }}</code>
+					{{ t("visualizers.schema.skippedTitleMid") }}
+					<code class="font-mono">IF NOT EXISTS</code>
+					{{ t("visualizers.schema.skippedTitleSuffix") }}
 				</p>
 				<p class="text-[11px] opacity-90">
-					In PostgreSQL non puoi aggiungere colonne rilanciando
+					{{ t("visualizers.schema.skippedBodyPrefix") }}
 					<code class="font-mono">CREATE TABLE IF NOT EXISTS</code>.
-					Usa
+					{{ t("visualizers.schema.skippedBodyUse") }}
 					<code class="font-mono font-semibold"
 						>ALTER TABLE {{ schema.tableName }} ADD COLUMN
 						...;</code
 					>
-					oppure esegui
+					{{ t("visualizers.schema.skippedBodyOr") }}
 					<code class="font-mono"
 						>DROP TABLE {{ schema.tableName }};</code
 					>
-					per ricrearla da zero.
+					{{ t("visualizers.schema.skippedBodyEnd") }}
 				</p>
 			</div>
 		</div>
@@ -319,25 +336,29 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 					class="flex items-center gap-2 text-red-700 dark:text-red-400 text-xs font-semibold font-mono"
 				>
 					<Trash2 :size="14" />
-					<span
-						>Tabella "{{ previousSchema.tableName }}"
-						eliminata</span
-					>
+					<span>{{
+						t("visualizers.schema.droppedTitle", {
+							table: previousSchema.tableName,
+						})
+					}}</span>
 				</div>
 				<span
 					class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 				>
-					- ELIMINATA
+					{{ t("common.deletedBadge") }}
 				</span>
 			</div>
 			<div class="p-4 space-y-2">
 				<p class="text-xs text-gray-600 dark:text-gray-400">
-					La struttura e tutte le
-					{{ previousSchema.columns.length }} colonne di
+					{{
+						t("visualizers.schema.droppedSummaryPrefix", {
+							count: previousSchema.columns.length,
+						})
+					}}
 					<code class="font-mono font-semibold">{{
 						previousSchema.tableName
 					}}</code>
-					sono state rimosse dal database.
+					{{ t("visualizers.schema.droppedSummaryEnd") }}
 				</p>
 				<div class="flex flex-wrap gap-1.5 pt-1">
 					<span
@@ -368,7 +389,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 						<span
 							class="text-xs font-semibold text-gray-800 dark:text-gray-100"
 						>
-							Struttura Tabella:
+							{{ t("visualizers.schema.tableStructure") }}
 							<code
 								class="font-mono font-bold text-emerald-600 dark:text-emerald-400"
 								>{{ schema.tableName }}</code
@@ -380,7 +401,9 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 					>
 						{{ schema.columns.length }}
 						{{
-							schema.columns.length === 1 ? "colonna" : "colonne"
+							schema.columns.length === 1
+								? t("common.column")
+								: t("common.columns")
 						}}
 					</span>
 				</div>
@@ -412,13 +435,13 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 										v-if="item.status === 'added'"
 										class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
 									>
-										+ NUOVA
+										{{ t("common.newBadge") }}
 									</span>
 									<span
 										v-else-if="item.status === 'dropped'"
 										class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-red-200/80 dark:bg-red-900 text-red-800 dark:text-red-200 no-underline"
 									>
-										- RIMOSSA
+										{{ t("common.removedBadge") }}
 									</span>
 								</div>
 								<div
@@ -435,7 +458,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 								{{
 									formatDefaultValue(
 										item.column.defaultValue,
-									) || "valore..."
+									) || t("common.valuePlaceholder")
 								}}
 							</div>
 						</div>
@@ -453,7 +476,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 					<span
 						class="text-xs font-semibold text-gray-700 dark:text-gray-300"
 					>
-						Dettaglio Colonne e Regole
+						{{ t("visualizers.schema.columnDetailsTitle") }}
 					</span>
 				</div>
 
@@ -484,19 +507,21 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 									v-if="item.status === 'added'"
 									class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
 								>
-									<Plus :size="10" /> AGGIUNTA
+									<Plus :size="10" />
+									{{ t("common.addedLabel") }}
 								</span>
 								<span
 									v-else-if="item.status === 'modified'"
 									class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"
 								>
-									~ MODIFICATA
+									{{ t("common.updatedBadge") }}
 								</span>
 								<span
 									v-else-if="item.status === 'dropped'"
 									class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 								>
-									<Minus :size="10" /> RIMOSSA
+									<Minus :size="10" />
+									{{ t("common.removedLabel") }}
 								</span>
 							</div>
 
@@ -506,7 +531,8 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 									v-if="item.column.isPrimaryKey"
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60"
 								>
-									<Key :size="10" /> Chiave Primaria
+									<Key :size="10" />
+									{{ t("common.primaryKey") }}
 								</span>
 
 								<span
@@ -524,7 +550,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 											: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
 									"
 								>
-									Obbligatorio
+									{{ t("common.required") }}
 								</span>
 
 								<span
@@ -539,7 +565,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 											: 'bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border-purple-300/70 dark:border-purple-700/60'
 									"
 								>
-									Unico
+									{{ t("common.unique") }}
 								</span>
 
 								<span
@@ -561,7 +587,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 											: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-300/70 dark:border-emerald-700/60'
 									"
 								>
-									Regola CHECK
+									{{ t("common.checkRule") }}
 								</span>
 
 								<span
@@ -576,7 +602,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 											: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-300/70 dark:border-indigo-700/60'
 									"
 								>
-									Chiave Esterna
+									{{ t("common.foreignKey") }}
 								</span>
 
 								<span
@@ -587,7 +613,7 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 									"
 									class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
 								>
-									Default:
+									{{ t("common.defaultLabel") }}:
 									{{
 										formatDefaultValue(
 											item.column.defaultValue,
@@ -642,12 +668,11 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 				>
 					<span class="flex items-center gap-2">
 						<Code2 :size="13" />
-						<span
-							>Dettagli tecnici PostgreSQL ({{
-								schema.constraints.length
-							}}
-							vincoli in pg_constraint)</span
-						>
+						<span>{{
+							t("visualizers.schema.techDetailsToggle", {
+								count: schema.constraints.length,
+							})
+						}}</span>
 					</span>
 					<component
 						:is="showTechDetails ? ChevronUp : ChevronDown"
@@ -716,9 +741,9 @@ const getSkeletonCellStyle = (status: ColumnDiffStatus) => {
 			v-else
 			class="w-full max-w-2xl shrink-0 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-8 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			Nessuna tabella attiva selezionata. Esegui un comando
-			<code class="font-mono">CREATE TABLE</code> oppure ripristina il
-			dataset.
+			{{ t("visualizers.schema.emptyPrefix") }}
+			<code class="font-mono">CREATE TABLE</code>
+			{{ t("visualizers.schema.emptySuffix") }}
 		</div>
 
 		<!-- Slot Messaggi / Errori -->

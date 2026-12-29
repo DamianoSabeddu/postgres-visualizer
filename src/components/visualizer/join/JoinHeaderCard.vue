@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { GitMerge, X, Layers } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { getJoinTypeMeta } from "./joinModel";
 import type { ResolvedJoinStep, StepMatchingResult } from "./types";
 
@@ -17,6 +18,8 @@ const emit = defineEmits<{
 	(e: "select-step", stepIndex: number): void;
 	(e: "clear-focus"): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -37,8 +40,13 @@ const emit = defineEmits<{
 					v-if="currentStep.type === 'CROSS'"
 					class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70"
 				>
-					Prodotto Cartesiano ({{ leftRowCount }} × {{ rightRowCount }} =
-					{{ stepMatching.matchedCount }})
+					{{
+						t("visualizers.join.cartesianProduct", {
+							left: leftRowCount,
+							right: rightRowCount,
+							total: stepMatching.matchedCount,
+						})
+					}}
 				</span>
 				<span
 					v-else-if="currentStep.onDisplay"
@@ -54,7 +62,7 @@ const emit = defineEmits<{
 				class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
 			>
 				<X :size="12" />
-				<span>Rimuovi selezione</span>
+				<span>{{ t("common.clearSelection") }}</span>
 			</button>
 		</div>
 
@@ -69,19 +77,31 @@ const emit = defineEmits<{
 					class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
 				>
 					<span class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-					<span>Righe abbinate: {{ stepMatching.matchedCount }}</span>
+					<span>{{
+						t("visualizers.join.matchedRows", {
+							count: stepMatching.matchedCount,
+						})
+					}}</span>
 				</span>
 				<span
 					class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/60"
 				>
 					<span class="w-1.5 h-1.5 rounded-full bg-sky-500" />
-					<span>Righe con NULL: {{ stepMatching.nullCount }}</span>
+					<span>{{
+						t("visualizers.join.nullRows", {
+							count: stepMatching.nullCount,
+						})
+					}}</span>
 				</span>
 				<span
 					class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700"
 				>
 					<span class="w-1.5 h-1.5 rounded-full bg-gray-400" />
-					<span>Righe escluse: {{ stepMatching.excludedCount }}</span>
+					<span>{{
+						t("visualizers.join.excludedRows", {
+							count: stepMatching.excludedCount,
+						})
+					}}</span>
 				</span>
 			</div>
 		</div>
@@ -95,7 +115,7 @@ const emit = defineEmits<{
 				class="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500"
 			>
 				<Layers :size="12" />
-				<span>Catena JOIN:</span>
+				<span>{{ t("visualizers.join.joinChain") }}</span>
 			</span>
 			<button
 				v-for="step in joinSteps"
@@ -108,7 +128,7 @@ const emit = defineEmits<{
 						: 'bg-gray-50 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-emerald-400 dark:hover:border-emerald-700'
 				"
 			>
-				<span>Passo {{ step.stepIndex + 1 }}:</span>
+				<span>{{ t("common.passNum", { step: step.stepIndex + 1 }) }}</span>
 				<span>{{ step.leftTable }} ⋈ {{ step.rightTable }}</span>
 				<span
 					class="px-1 py-0.2 rounded text-[9px] font-bold"

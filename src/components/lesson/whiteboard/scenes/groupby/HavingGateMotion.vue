@@ -7,6 +7,7 @@ import {
 	Sparkles,
 	XCircle,
 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type {
 	GroupByMotionBucket,
 	GroupByMotionMode,
@@ -24,6 +25,8 @@ const props = defineProps<{
 	direction: "forward" | "back";
 	reducedMotion: boolean;
 }>();
+
+const { t } = useI18n();
 
 const { scheduleTimer, clearAll } = useStepTimers();
 
@@ -155,7 +158,7 @@ const getBucketHavingState = (
 								key="insp"
 								class="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold bg-purple-100 dark:bg-purple-900/70 text-purple-800 dark:text-purple-200"
 							>
-								Controllo…
+								{{ t("common.checking") }}
 							</span>
 							<span
 								v-else-if="
@@ -166,7 +169,7 @@ const getBucketHavingState = (
 								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200"
 							>
 								<CheckCircle2 :size="10" />
-								<span>Ammesso</span>
+								<span>{{ t("common.accepted") }}</span>
 							</span>
 							<span
 								v-else-if="
@@ -177,7 +180,7 @@ const getBucketHavingState = (
 								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-semibold bg-red-100 dark:bg-red-900/70 text-red-700 dark:text-red-300"
 							>
 								<XCircle :size="10" />
-								<span>Scartato</span>
+								<span>{{ t("common.rejected") }}</span>
 							</span>
 						</Transition>
 					</div>
@@ -255,10 +258,18 @@ const getBucketHavingState = (
 			>
 				{{
 					scene.mode === "having-ready"
-						? "Pronto a valutare 3 bucket"
+						? t("whiteboard.motion.havingReady")
 						: scene.mode === "having-gate"
-							? `Valutati ${evaluatedBucketCount} di ${bucketsList.length} bucket`
-							: `${acceptedBuckets.length} ammessi · ${bucketsList.length - acceptedBuckets.length} scartato`
+							? t("whiteboard.motion.havingEvaluated", {
+									evaluated: evaluatedBucketCount,
+									total: bucketsList.length,
+								})
+							: t("whiteboard.motion.havingSummary", {
+									accepted: acceptedBuckets.length,
+									rejected:
+										bucketsList.length -
+										acceptedBuckets.length,
+								})
 				}}
 			</span>
 		</div>
@@ -279,12 +290,14 @@ const getBucketHavingState = (
 							class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
 						>
 							<Sparkles :size="13" />
-							<span>Risultato finale (2 gruppi ammessi)</span>
+							<span>{{
+								t("whiteboard.motion.havingFinalTitle")
+							}}</span>
 						</span>
 						<span
 							class="font-mono text-[10px] text-red-600/85 dark:text-red-400/85"
 						>
-							Servizi escluso
+							{{ t("whiteboard.motion.havingExcludedBadge") }}
 						</span>
 					</div>
 					<div class="overflow-x-auto">

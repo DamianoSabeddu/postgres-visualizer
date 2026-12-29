@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type {
 	GroupByPipelineSnapshot,
 	TableSnapshot,
@@ -54,6 +55,7 @@ const emit = defineEmits<{
 	(e: "switch-panel", panel: "data" | "schema"): void;
 }>();
 
+const { t } = useI18n();
 const { prefersReducedMotion } = useReducedMotion();
 
 const showOrderComparison = ref(false);
@@ -94,26 +96,26 @@ const unmappableReason = computed(() => {
 	const meta = props.queryMeta;
 	if (!meta) {
 		return {
-			title: "Esegui una query con GROUP BY o aggregazioni",
-			body: "Scrivi una query con GROUP BY, COUNT, SUM, AVG, MIN o MAX e premi Esegui Query per esplorare la pipeline.",
+			title: t("visualizers.groupby.unmappable.noMetaTitle"),
+			body: t("visualizers.groupby.unmappable.noMetaBody"),
 			targetPanel: "data" as const,
-			targetLabel: "Apri Dati & Diff",
+			targetLabel: t("visualizers.groupby.unmappable.openDataDiff"),
 		};
 	}
 	if (meta.operationCategory === "ddl") {
 		return {
-			title: "Istruzione di struttura (DDL) eseguita",
-			body: "Questa istruzione modifica lo schema delle tabelle e non genera bucket di aggregazione. Ispeziona il risultato nel tab Schema & Vincoli.",
+			title: t("visualizers.groupby.unmappable.ddlTitle"),
+			body: t("visualizers.groupby.unmappable.ddlBody"),
 			targetPanel: "schema" as const,
-			targetLabel: "Apri Schema & Vincoli",
+			targetLabel: t("visualizers.groupby.unmappable.openSchema"),
 		};
 	}
 	if (meta.operationCategory === "dml") {
 		return {
-			title: "Operazione sui dati (DML) eseguita",
-			body: "INSERT, UPDATE e DELETE modificano le righe della tabella senza costruire bucket GROUP BY. Puoi vedere le differenze riga per riga in Dati & Diff.",
+			title: t("visualizers.groupby.unmappable.dmlTitle"),
+			body: t("visualizers.groupby.unmappable.dmlBody"),
 			targetPanel: "data" as const,
-			targetLabel: "Apri Dati & Diff",
+			targetLabel: t("visualizers.groupby.unmappable.openDataDiff"),
 		};
 	}
 	if (
@@ -122,17 +124,19 @@ const unmappableReason = computed(() => {
 		(props.groupByAnalysis?.hasJoin && !props.groupByPipelineSnapshot)
 	) {
 		return {
-			title: "Query complessa non rappresentabile a bucket",
-			body: "Le query con CTE (WITH), UNION o subquery complesse vengono comunque eseguite davvero da PostgreSQL: qui sotto vedi il risultato reale restituito da PGlite.",
+			title: t("visualizers.groupby.unmappable.complexTitle"),
+			body: t("visualizers.groupby.unmappable.complexBody"),
 			targetPanel: "data" as const,
-			targetLabel: "Apri in Dati & Diff",
+			targetLabel: t("visualizers.groupby.unmappable.openInDataDiff"),
 		};
 	}
 	return {
-		title: "Query di lettura riga per riga (senza GROUP BY)",
-		body: `Questa SELECT non contiene GROUP BY né funzioni di aggregazione (${props.queryResult.length} righe restituite). Aggiungi GROUP BY categoria oppure COUNT(*) / SUM(importo) per attivare i bucket.`,
+		title: t("visualizers.groupby.unmappable.plainSelectTitle"),
+		body: t("visualizers.groupby.unmappable.plainSelectBody", {
+			count: props.queryResult.length,
+		}),
 		targetPanel: "data" as const,
-		targetLabel: "Apri in Dati & Diff",
+		targetLabel: t("visualizers.groupby.unmappable.openInDataDiff"),
 	};
 });
 

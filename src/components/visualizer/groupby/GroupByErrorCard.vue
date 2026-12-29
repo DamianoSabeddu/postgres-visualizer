@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { AlertTriangle } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { GroupByPipelineError } from "./types";
 
 defineProps<{
 	pipelineError: GroupByPipelineError;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -31,7 +34,9 @@ defineProps<{
 					v-if="pipelineError.sqlState"
 					class="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-700"
 				>
-					SQLSTATE {{ pipelineError.sqlState }}
+					{{
+						t("common.sqlState", { code: pipelineError.sqlState })
+					}}
 				</span>
 			</div>
 		</div>

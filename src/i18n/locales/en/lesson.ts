@@ -1,0 +1,17 @@
+export default {
+	skipToLab: "Skip straight to the Lab",
+	anatomyHint: "Click any block to see what it does",
+	whiteboardTitle: "Step-by-Step Visualization",
+	keyboardHint: "Use ← / → to navigate",
+	prevConcept: "Previous concept",
+	nextConcept: "Next: {label}",
+	goToSummary: "Go to Summary",
+	summaryTitle: "Lesson Summary",
+	goldenRuleTitle: "Golden Rule",
+	ctaTitle: "Ready to get hands-on with PostgreSQL?",
+	ctaBodyPrefix: "The PGlite database is ready with the dataset",
+	ctaBodySuffix: "and {count} guided challenges.",
+	openLab: "Open Hands-On Lab",
+	fallbackText: "The theory lesson for this topic is currently in preparation.",
+	goToLab: "Go to Lab",
+} as const;

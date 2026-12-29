@@ -13,6 +13,8 @@ import {
 	X,
 } from "lucide-vue-next";
 import { useDark, useToggle } from "@vueuse/core";
+import { useI18n } from "vue-i18n";
+import { useLocale } from "./composables/useLocale";
 import { useDbStore } from "./store/useDbStore";
 import { type ConceptConfig } from "./curriculum/types";
 import RoadmapView from "./views/RoadmapView.vue";
@@ -21,6 +23,8 @@ import HomeView from "./views/HomeView.vue";
 
 type AppView = "roadmap" | "lesson" | "playground";
 
+const { t } = useI18n();
+const { locale, setLocale } = useLocale();
 const dbStore = useDbStore();
 const activeView = ref<AppView>("roadmap");
 const isMobileMenuOpen = ref(false);
@@ -66,7 +70,8 @@ onUnmounted(() => {
 				<!-- Pulsante Roadmap -->
 				<button
 					@click="navigateTo('roadmap')"
-					title="Roadmap dei Concetti"
+					:title="t('nav.roadmapTitle')"
+					:aria-label="t('nav.roadmapTitle')"
 					class="p-2.5 rounded-lg transition-colors cursor-pointer"
 					:class="
 						activeView === 'roadmap'
@@ -80,7 +85,8 @@ onUnmounted(() => {
 				<!-- Pulsante Lezione Teorica -->
 				<button
 					@click="navigateTo('lesson')"
-					title="Lezione Visiva"
+					:title="t('nav.lessonTitle')"
+					:aria-label="t('nav.lessonTitle')"
 					class="p-2.5 rounded-lg transition-colors cursor-pointer"
 					:class="
 						activeView === 'lesson'
@@ -94,7 +100,8 @@ onUnmounted(() => {
 				<!-- Pulsante Playground SQL -->
 				<button
 					@click="navigateTo('playground')"
-					title="Laboratorio SQL"
+					:title="t('nav.labTitle')"
+					:aria-label="t('nav.labTitle')"
 					class="p-2.5 rounded-lg transition-colors cursor-pointer"
 					:class="
 						activeView === 'playground'
@@ -111,7 +118,14 @@ onUnmounted(() => {
 				<button
 					@click="toggleDark()"
 					:title="
-						isDark ? 'Passa a tema chiaro' : 'Passa a tema scuro'
+						isDark
+							? t('nav.switchToLight')
+							: t('nav.switchToDark')
+					"
+					:aria-label="
+						isDark
+							? t('nav.switchToLight')
+							: t('nav.switchToDark')
 					"
 					class="p-2.5 rounded-lg text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/60 dark:hover:bg-gray-800 transition-colors cursor-pointer"
 				>
@@ -151,7 +165,7 @@ onUnmounted(() => {
 				v-if="isMobileMenuOpen"
 				role="dialog"
 				aria-modal="true"
-				aria-label="Menu di navigazione"
+				:aria-label="t('nav.menuLabel')"
 				class="fixed inset-y-0 left-0 z-50 w-64 max-w-[80vw] border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col justify-between shadow-xl md:hidden"
 			>
 				<div class="p-4 space-y-4">
@@ -161,11 +175,11 @@ onUnmounted(() => {
 						<span
 							class="text-sm font-bold tracking-tight text-gray-900 dark:text-white truncate"
 						>
-							Postgres Visualizer
+							{{ t("nav.appName") }}
 						</span>
 						<button
 							@click="isMobileMenuOpen = false"
-							aria-label="Chiudi menu di navigazione"
+							:aria-label="t('nav.closeMenu')"
 							class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer shrink-0"
 						>
 							<X :size="18" />
@@ -183,7 +197,7 @@ onUnmounted(() => {
 							"
 						>
 							<Database :size="18" class="shrink-0" />
-							<span>Roadmap</span>
+							<span>{{ t("nav.roadmap") }}</span>
 						</button>
 
 						<button
@@ -196,7 +210,7 @@ onUnmounted(() => {
 							"
 						>
 							<BookOpen :size="18" class="shrink-0" />
-							<span>Lezione</span>
+							<span>{{ t("nav.lesson") }}</span>
 						</button>
 
 						<button
@@ -209,14 +223,52 @@ onUnmounted(() => {
 							"
 						>
 							<Code2 :size="18" class="shrink-0" />
-							<span>Laboratorio</span>
+							<span>{{ t("nav.lab") }}</span>
 						</button>
 					</nav>
 				</div>
 
 				<div
-					class="p-4 border-t border-gray-200 dark:border-gray-800"
+					class="p-4 border-t border-gray-200 dark:border-gray-800 space-y-2"
 				>
+					<div class="flex items-center justify-between px-3 py-1.5">
+						<span class="text-xs font-medium text-gray-500 dark:text-gray-400">
+							{{ t("nav.languageShort") }}
+						</span>
+						<div
+							role="group"
+							:aria-label="t('nav.languageLabel')"
+							class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+						>
+							<button
+								@click="setLocale('it')"
+								:aria-pressed="locale === 'it'"
+								:title="t('nav.switchToItalian')"
+								class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+								:class="
+									locale === 'it'
+										? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+										: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+								"
+							>
+								IT
+							</button>
+							<button
+								@click="setLocale('en')"
+								:aria-pressed="locale === 'en'"
+								:title="t('nav.switchToEnglish')"
+								class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+								:class="
+									locale === 'en'
+										? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+										: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+								"
+							>
+								EN
+							</button>
+						</div>
+					</div>
+
 					<button
 						@click="toggleDark()"
 						class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
@@ -224,7 +276,7 @@ onUnmounted(() => {
 						<Sun v-if="isDark" :size="18" class="shrink-0" />
 						<Moon v-else :size="18" class="shrink-0" />
 						<span>{{
-							isDark ? "Tema Chiaro" : "Tema Scuro"
+							isDark ? t("nav.lightTheme") : t("nav.darkTheme")
 						}}</span>
 					</button>
 				</div>
@@ -240,7 +292,7 @@ onUnmounted(() => {
 				<div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
 					<button
 						@click="isMobileMenuOpen = true"
-						aria-label="Apri menu di navigazione"
+						:aria-label="t('nav.openMenu')"
 						:aria-expanded="isMobileMenuOpen"
 						class="md:hidden p-1.5 -ml-1 rounded-lg text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer shrink-0"
 					>
@@ -250,7 +302,7 @@ onUnmounted(() => {
 					<span
 						class="text-sm font-bold tracking-tight text-gray-900 dark:text-white truncate"
 					>
-						Postgres Visualizer
+						{{ t("nav.appName") }}
 					</span>
 
 					<span
@@ -264,7 +316,7 @@ onUnmounted(() => {
 							class="hidden lg:inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-emerald-600 dark:text-gray-400 dark:hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
 						>
 							<ArrowLeft :size="13" />
-							<span>Roadmap</span>
+							<span>{{ t("nav.roadmap") }}</span>
 						</button>
 						<span
 							class="hidden lg:inline text-gray-300 dark:text-gray-700 shrink-0"
@@ -280,11 +332,11 @@ onUnmounted(() => {
 						v-else
 						class="hidden lg:inline text-xs font-mono text-gray-500 dark:text-gray-400 shrink-0"
 					>
-						Schema: public
+						{{ t("common.schemaWithName", { name: "public" }) }}
 					</span>
 				</div>
 
-				<!-- Switcher rapido Lezione / Laboratorio + Badge Stato PGlite -->
+				<!-- Switcher rapido Lezione / Laboratorio + Toggle Lingua + Badge Stato PGlite -->
 				<div class="flex items-center gap-2 sm:gap-3 shrink-0">
 					<div
 						v-if="activeView !== 'roadmap'"
@@ -300,7 +352,7 @@ onUnmounted(() => {
 							"
 						>
 							<BookOpen :size="12" />
-							<span>Lezione</span>
+							<span>{{ t("nav.lesson") }}</span>
 						</button>
 
 						<button
@@ -313,28 +365,62 @@ onUnmounted(() => {
 							"
 						>
 							<Code2 :size="12" />
-							<span>Laboratorio</span>
+							<span>{{ t("nav.lab") }}</span>
+						</button>
+					</div>
+
+					<!-- Toggle compatto IT / EN -->
+					<div
+						role="group"
+						:aria-label="t('nav.languageLabel')"
+						class="inline-flex rounded-lg p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+					>
+						<button
+							@click="setLocale('it')"
+							:aria-pressed="locale === 'it'"
+							:title="t('nav.switchToItalian')"
+							class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+							:class="
+								locale === 'it'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							IT
+						</button>
+						<button
+							@click="setLocale('en')"
+							:aria-pressed="locale === 'en'"
+							:title="t('nav.switchToEnglish')"
+							class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+							:class="
+								locale === 'en'
+									? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+									: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							"
+						>
+							EN
 						</button>
 					</div>
 
 					<span
 						v-if="dbStore.isReady"
-						title="PGlite WASM Ready"
-						aria-label="PGlite WASM Ready"
+						:title="t('nav.pgliteReady')"
+						:aria-label="t('nav.pgliteReady')"
 						class="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
 					>
 						<CheckCircle2 :size="12" class="shrink-0" />
-						<span class="hidden sm:inline md:hidden">PGlite</span>
-						<span class="hidden md:inline">PGlite WASM Ready</span>
+						<span class="hidden sm:inline md:hidden">{{ t("nav.pgliteShort") }}</span>
+						<span class="hidden md:inline">{{ t("nav.pgliteReady") }}</span>
 					</span>
 					<span
 						v-else
-						title="Avvio PostgreSQL..."
-						aria-label="Avvio PostgreSQL..."
+						:title="t('nav.bootingPostgres')"
+						:aria-label="t('nav.bootingPostgres')"
 						class="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 whitespace-nowrap"
 					>
 						<Loader2 :size="12" class="animate-spin shrink-0" />
-						<span class="hidden sm:inline">Avvio PostgreSQL...</span>
+						<span class="hidden sm:inline">{{ t("nav.bootingPostgres") }}</span>
 					</span>
 				</div>
 			</header>

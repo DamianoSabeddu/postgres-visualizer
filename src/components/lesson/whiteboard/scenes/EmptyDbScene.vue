@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Database, Trash2 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { WhiteboardScene } from "../../../../curriculum/types";
 
 type EmptyDbSceneData = Extract<WhiteboardScene, { kind: "empty-db" }>;
@@ -7,6 +8,8 @@ type EmptyDbSceneData = Extract<WhiteboardScene, { kind: "empty-db" }>;
 defineProps<{
 	scene: EmptyDbSceneData;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -30,7 +33,7 @@ defineProps<{
 		<p
 			class="font-mono text-xs font-bold text-gray-700 dark:text-gray-200"
 		>
-			Schema: {{ scene.schemaName }}
+			{{ t("common.schemaWithName", { name: scene.schemaName }) }}
 		</p>
 		<p class="text-xs text-gray-500 dark:text-gray-400 max-w-md">
 			{{ scene.message }}

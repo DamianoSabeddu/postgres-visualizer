@@ -1,4 +1,5 @@
 import type { GroupByAnalysis, QueryMetadata } from "../../../services/ast";
+import { tGlobal } from "../../../i18n";
 import { STEP_BADGES } from "./formatters";
 import type {
 	AstClauseChip,
@@ -61,7 +62,9 @@ export const buildAstClauseChips = (params: {
 		chips.push({
 			id: "clause-join",
 			clause: "JOIN",
-			summary: analysis.joinSummary || "Tabelle unite",
+			summary:
+				analysis.joinSummary ||
+				tGlobal("visualizers.groupby.clauseFallbacks.joinedTables"),
 			stageId: "join",
 			execStep: 2,
 			badge: STEP_BADGES[1],
@@ -73,7 +76,9 @@ export const buildAstClauseChips = (params: {
 		chips.push({
 			id: "clause-where",
 			clause: "WHERE",
-			summary: analysis.whereSummary || "Filtro righe",
+			summary:
+				analysis.whereSummary ||
+				tGlobal("visualizers.groupby.clauseFallbacks.rowFilter"),
 			stageId: "where",
 			execStep: 3,
 			badge: STEP_BADGES[2],
@@ -94,7 +99,9 @@ export const buildAstClauseChips = (params: {
 	} else if (analysis.aggregates.length > 0) {
 		chips.push({
 			id: "clause-aggregates",
-			clause: "AGGREGAZIONI",
+			clause: tGlobal(
+				"visualizers.groupby.clauseFallbacks.aggregatesClause",
+			),
 			summary: analysis.aggregates
 				.map((a) => `${a.fn}(${a.arg})`)
 				.join(", "),
@@ -109,7 +116,9 @@ export const buildAstClauseChips = (params: {
 		chips.push({
 			id: "clause-having",
 			clause: "HAVING",
-			summary: analysis.havingSummary || "Filtro bucket",
+			summary:
+				analysis.havingSummary ||
+				tGlobal("visualizers.groupby.clauseFallbacks.bucketFilter"),
 			stageId: "having",
 			execStep: 6,
 			badge: STEP_BADGES[5],
@@ -122,7 +131,7 @@ export const buildAstClauseChips = (params: {
 			extractSqlClauseSnippet(
 				lastSql,
 				/\bORDER\s+BY\s+([\s\S]+?)(?=\bLIMIT\b|\bOFFSET\b|;|$)/i,
-			) || "Ordinato";
+			) || tGlobal("visualizers.groupby.clauseFallbacks.sorted");
 		chips.push({
 			id: "clause-orderby",
 			clause: "ORDER BY",
@@ -136,7 +145,8 @@ export const buildAstClauseChips = (params: {
 
 	if (analysis.hasLimit) {
 		const limitSnippet =
-			extractSqlClauseSnippet(lastSql, /\bLIMIT\s+([^;\n]+)/i) || "Attivo";
+			extractSqlClauseSnippet(lastSql, /\bLIMIT\s+([^;\n]+)/i) ||
+			tGlobal("visualizers.groupby.clauseFallbacks.active");
 		chips.push({
 			id: "clause-limit",
 			clause: "LIMIT",
@@ -177,7 +187,11 @@ export const buildPipelineNodes = (params: {
 	} = params;
 
 	const blocked = err?.blockedStage ?? null;
-	const errTag = err?.sqlState ? `BLOCCO ${err.sqlState}` : "ERRORE";
+	const errTag = err?.sqlState
+		? tGlobal("visualizers.groupby.nodeCounters.blockTag", {
+				code: err.sqlState,
+			})
+		: tGlobal("visualizers.groupby.nodeCounters.errorTag");
 
 	return [
 		{
@@ -191,7 +205,9 @@ export const buildPipelineNodes = (params: {
 				blocked === "from"
 					? errTag
 					: hasValidResult
-						? `${fromCount} righe`
+						? tGlobal("visualizers.groupby.nodeCounters.rows", {
+								count: fromCount,
+							})
 						: a?.fromTable || "—",
 			writtenRank: 2,
 		},
@@ -207,8 +223,11 @@ export const buildPipelineNodes = (params: {
 					? errTag
 					: a?.hasJoin
 						? hasValidResult
-							? `${fromCount} unite`
-							: a.joinSummary || "attiva"
+							? tGlobal("visualizers.groupby.nodeCounters.joined", {
+									count: fromCount,
+								})
+							: a.joinSummary ||
+								tGlobal("visualizers.groupby.nodeCounters.active")
 						: "—",
 			writtenRank: 3,
 		},
@@ -224,8 +243,16 @@ export const buildPipelineNodes = (params: {
 					? errTag
 					: a?.hasWhere && hasValidResult
 						? excludedWhereCount > 0
-							? `${postWhereCount} ok (-${excludedWhereCount})`
-							: `${postWhereCount} ok`
+							? tGlobal(
+									"visualizers.groupby.nodeCounters.okExcluded",
+									{
+										count: postWhereCount,
+										excluded: excludedWhereCount,
+									},
+								)
+							: tGlobal("visualizers.groupby.nodeCounters.ok", {
+									count: postWhereCount,
+								})
 						: "—",
 			writtenRank: 4,
 		},
@@ -244,8 +271,12 @@ export const buildPipelineNodes = (params: {
 					? errTag
 					: hasValidResult
 						? a?.groupByColumns.length
-							? `${bucketCount} bucket`
-							: "1 globale"
+							? tGlobal("visualizers.groupby.nodeCounters.buckets", {
+									count: bucketCount,
+								})
+							: tGlobal(
+									"visualizers.groupby.nodeCounters.oneGlobal",
+								)
 						: "—",
 			writtenRank: 5,
 		},
@@ -253,14 +284,16 @@ export const buildPipelineNodes = (params: {
 			id: "aggregates",
 			step: 5,
 			badge: STEP_BADGES[4],
-			label: "Aggregazioni",
+			label: tGlobal("visualizers.groupby.nodeLabels.aggregates"),
 			active: Boolean(a && a.aggregates.length > 0) || blocked === "aggregates",
 			blocked: blocked === "aggregates",
 			counter:
 				blocked === "aggregates"
 					? errTag
 					: a?.aggregates.length
-						? `${a.aggregates.length} funz.`
+						? tGlobal("visualizers.groupby.nodeCounters.funcs", {
+								count: a.aggregates.length,
+							})
 						: "—",
 			writtenRank: 1,
 		},
@@ -276,8 +309,16 @@ export const buildPipelineNodes = (params: {
 					? errTag
 					: a?.hasHaving && hasValidResult
 						? rejectedBucketsCount > 0
-							? `${acceptedBucketsCount} ok (-${rejectedBucketsCount})`
-							: `${acceptedBucketsCount} ok`
+							? tGlobal(
+									"visualizers.groupby.nodeCounters.okExcluded",
+									{
+										count: acceptedBucketsCount,
+										excluded: rejectedBucketsCount,
+									},
+								)
+							: tGlobal("visualizers.groupby.nodeCounters.ok", {
+									count: acceptedBucketsCount,
+								})
 						: "—",
 			writtenRank: 6,
 		},
@@ -292,7 +333,9 @@ export const buildPipelineNodes = (params: {
 				blocked === "select"
 					? errTag
 					: hasValidResult
-						? `${finalCount} righe`
+						? tGlobal("visualizers.groupby.nodeCounters.rows", {
+								count: finalCount,
+							})
 						: "—",
 			writtenRank: 1,
 		},
@@ -307,7 +350,7 @@ export const buildPipelineNodes = (params: {
 				blocked === "orderby"
 					? errTag
 					: a?.hasOrderBy
-						? "Ordinato"
+						? tGlobal("visualizers.groupby.nodeCounters.sorted")
 						: "—",
 			writtenRank: 7,
 		},
@@ -322,7 +365,9 @@ export const buildPipelineNodes = (params: {
 				blocked === "limit"
 					? errTag
 					: a?.hasLimit
-						? `Max ${finalCount}`
+						? tGlobal("visualizers.groupby.nodeCounters.maxCount", {
+								count: finalCount,
+							})
 						: "—",
 			writtenRank: 8,
 		},

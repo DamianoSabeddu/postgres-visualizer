@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type {
 	ForeignKeyRelation,
 	TableSchema,
@@ -43,6 +44,8 @@ const props = withDefaults(
 		activeTable: "",
 	},
 );
+
+const { t } = useI18n();
 
 const hoveredParent = ref<ParentSelection | null>(null);
 const pinnedParent = ref<ParentSelection | null>(null);
@@ -372,9 +375,11 @@ const togglePinFk = (constraintName: string) => {
 			v-else
 			class="shrink-0 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-8 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			Nessuna tabella presente nello schema
-			<code class="font-mono">public</code>. Ripristina il dataset o crea una
-			tabella con <code class="font-mono">CREATE TABLE</code>.
+			{{ t("visualizers.relation.noTablesPrefix") }}
+			<code class="font-mono">public</code>{{
+				t("visualizers.relation.emptySchemaMid")
+			}}
+			<code class="font-mono">CREATE TABLE</code>.
 		</div>
 
 		<!-- SLOT HINT / ERRORI -->

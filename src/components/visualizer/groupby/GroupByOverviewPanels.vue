@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Calculator, CheckCircle2, Filter, XCircle } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { GroupByAnalysis } from "../../../services/ast";
 import { formatCellValue, getAggregatePillClass } from "./formatters";
 import type { LabeledPipelineRows } from "./bucketBuilder";
@@ -19,6 +20,8 @@ const emit = defineEmits<{
 	(e: "hover-bucket", sig: string | null): void;
 	(e: "select-bucket", sig: string): void;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -35,11 +38,11 @@ const emit = defineEmits<{
 					class="text-emerald-600 dark:text-emerald-400 shrink-0"
 				/>
 				<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-					Step 4–6 · Bucket
+					{{ t("visualizers.groupby.bucketsSectionTitle") }}
 					<code class="font-mono">{{
 						analysis.groupByColumns.length > 0
 							? `GROUP BY ${analysis.groupByColumns.join(", ")}`
-							: "Tutta la tabella"
+							: t("visualizers.groupby.wholeTable")
 					}}</code>
 				</span>
 				<span
@@ -54,13 +57,21 @@ const emit = defineEmits<{
 				<span
 					class="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold"
 				>
-					{{ buckets.length }} bucket
+					{{
+						t("visualizers.groupby.nodeCounters.buckets", {
+							count: buckets.length,
+						})
+					}}
 				</span>
 				<span
 					v-if="analysis.hasHaving && rejectedBucketsCount > 0"
 					class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
 				>
-					{{ rejectedBucketsCount }} esclusi da HAVING
+					{{
+						t("visualizers.groupby.excludedByHavingCount", {
+							count: rejectedBucketsCount,
+						})
+					}}
 				</span>
 			</div>
 		</div>
@@ -70,8 +81,9 @@ const emit = defineEmits<{
 				v-if="buckets.length === 0"
 				class="text-xs text-gray-500 dark:text-gray-400 text-center py-4"
 			>
-				Nessuna riga è sopravvissuta a
-				<code class="font-mono">WHERE</code>: nessun bucket creato.
+				{{ t("visualizers.groupby.noRowsAfterWherePrefix") }}
+				<code class="font-mono">WHERE</code
+				>{{ t("visualizers.groupby.noRowsAfterWhereSuffix") }}
 			</p>
 
 			<div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -108,8 +120,8 @@ const emit = defineEmits<{
 									{{ bucket.rows.length }}
 									{{
 										bucket.rows.length === 1
-											? "riga nel bucket"
-											: "righe nel bucket"
+											? t("visualizers.groupby.rowInBucket")
+											: t("visualizers.groupby.rowsInBucket")
 									}}
 								</span>
 								<span
@@ -119,8 +131,12 @@ const emit = defineEmits<{
 									({{ bucket.excludedSameGroupRows.length }}
 									{{
 										bucket.excludedSameGroupRows.length === 1
-											? "esclusa da WHERE"
-											: "escluse da WHERE"
+											? t(
+													"visualizers.groupby.excludedByWhereOne",
+												)
+											: t(
+													"visualizers.groupby.excludedByWhereMany",
+												)
 									}})
 								</span>
 							</div>
@@ -131,14 +147,14 @@ const emit = defineEmits<{
 							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0"
 						>
 							<CheckCircle2 :size="11" />
-							Ammesso
+							{{ t("common.accepted") }}
 						</span>
 						<span
 							v-else-if="bucket.havingStatus === 'rejected'"
 							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-800 shrink-0"
 						>
 							<XCircle :size="11" />
-							Scartato
+							{{ t("common.rejected") }}
 						</span>
 					</div>
 
@@ -191,7 +207,7 @@ const emit = defineEmits<{
 							v-else
 							class="px-2.5 py-2 text-center font-mono text-[10px] text-gray-400 dark:text-gray-500"
 						>
-							0 righe nel gruppo globale
+							{{ t("visualizers.groupby.emptyGlobalGroup") }}
 						</p>
 					</div>
 
@@ -230,7 +246,9 @@ const emit = defineEmits<{
 					class="text-amber-600 dark:text-amber-400 shrink-0"
 				/>
 				<span class="text-xs font-bold text-gray-800 dark:text-gray-100">
-					Step 3 · <code class="font-mono">WHERE</code> — Filtro Righe Singole
+					{{ t("visualizers.groupby.whereSectionPrefix") }}
+					<code class="font-mono">WHERE</code>
+					{{ t("visualizers.groupby.whereSectionSuffix") }}
 				</span>
 				<span
 					v-if="analysis.whereSummary"
@@ -244,13 +262,21 @@ const emit = defineEmits<{
 				<span
 					class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-semibold"
 				>
-					{{ labeledRows.passedRows.length }} passano
+					{{
+						t("visualizers.groupby.passedCount", {
+							count: labeledRows.passedRows.length,
+						})
+					}}
 				</span>
 				<span
 					v-if="labeledRows.excludedRows.length > 0"
 					class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 font-semibold"
 				>
-					{{ labeledRows.excludedRows.length }} scartate
+					{{
+						t("visualizers.groupby.excludedCount", {
+							count: labeledRows.excludedRows.length,
+						})
+					}}
 				</span>
 			</div>
 		</div>
@@ -264,7 +290,7 @@ const emit = defineEmits<{
 						<th
 							class="px-3 py-1.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
 						>
-							Esito WHERE
+							{{ t("visualizers.groupby.whereOutcome") }}
 						</th>
 						<th
 							v-for="col in previewRowColumns"
@@ -298,14 +324,14 @@ const emit = defineEmits<{
 								class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 no-underline"
 							>
 								<XCircle :size="11" />
-								Scartata
+								{{ t("common.excludedRow") }}
 							</span>
 							<span
 								v-else
 								class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 							>
 								<CheckCircle2 :size="11" />
-								Passa
+								{{ t("common.passes") }}
 							</span>
 						</td>
 						<td

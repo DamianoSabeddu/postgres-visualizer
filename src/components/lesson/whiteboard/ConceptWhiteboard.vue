@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, ArrowRight, RotateCcw, Terminal } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import type { WhiteboardFrame } from "../../../curriculum/types";
 import { useReducedMotion } from "../../../composables/useReducedMotion";
 import { useScrollReveal } from "../../../composables/useScrollReveal";
@@ -22,6 +23,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	(e: "update:frameIndex", index: number): void;
 }>();
+
+const { t } = useI18n();
 
 const whiteboardRootRef = ref<HTMLElement | null>(null);
 const navDirection = ref<NavDirection>("forward");
@@ -143,7 +146,12 @@ watch(
 			<span
 				class="text-[11px] font-mono text-gray-400 dark:text-gray-500"
 			>
-				Passaggio {{ safeFrameIndex + 1 }} di {{ frames.length }}
+				{{
+					t("whiteboard.stepProgress", {
+						current: safeFrameIndex + 1,
+						total: frames.length,
+					})
+				}}
 			</span>
 		</div>
 
@@ -258,7 +266,7 @@ watch(
 				class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
 			>
 				<ArrowLeft :size="13" />
-				<span>Indietro</span>
+				<span>{{ t("common.back") }}</span>
 			</button>
 
 			<!-- Pallini cliccabili -->
@@ -267,7 +275,8 @@ watch(
 					v-for="(_, idx) in frames"
 					:key="idx"
 					@click="emit('update:frameIndex', idx)"
-					:title="`Vai allo step ${idx + 1}`"
+					:title="t('whiteboard.goToStep', { step: idx + 1 })"
+					:aria-label="t('whiteboard.goToStep', { step: idx + 1 })"
 					class="h-2 rounded-full transition-all cursor-pointer"
 					:class="
 						idx === safeFrameIndex
@@ -282,7 +291,7 @@ watch(
 				@click="goNext"
 				class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
 			>
-				<span>Avanti</span>
+				<span>{{ t("common.next") }}</span>
 				<ArrowRight :size="13" />
 			</button>
 
@@ -292,7 +301,7 @@ watch(
 				class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
 			>
 				<RotateCcw :size="13" />
-				<span>Rivedi</span>
+				<span>{{ t("common.replay") }}</span>
 			</button>
 		</div>
 	</div>

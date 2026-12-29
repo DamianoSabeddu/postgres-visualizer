@@ -1,9 +1,9 @@
 export {
-	ORDER_COMPARISON_ROWS,
 	STEP_BADGES,
 	formatCellValue,
 	formatDisplayNumber,
 	getAggregatePillClass,
+	getOrderComparisonRows,
 	mapStageToPlayerPhase,
 	pickBucketMiniColumns,
 	readRowValue,

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { currentLocale } from '../i18n'
 import {
     initDb,
     executeSql,
@@ -25,12 +26,15 @@ import {
 import {
     createParseErrorInfo,
     parseDbError,
+    retranslateDbError,
     type DbErrorInfo,
     type ViolatedConstraintType,
 } from '../services/sqlErrorCatalog'
 import {
-    ROADMAP_CONCEPTS,
+    getConceptById,
+    getRoadmapConcepts,
     type ConceptConfig,
+    type CurriculumLocale,
     type ValidationContext,
 } from '../curriculum'
 import {
@@ -53,15 +57,16 @@ export type {
     ViolatedConstraintType,
 }
 
-const INITIAL_CONCEPT = ROADMAP_CONCEPTS[0]!
-
 export const useDbStore = defineStore('db', () => {
+    const initialConcept = getRoadmapConcepts(currentLocale.value)[0]!
+
     const isReady = ref(false)
     const isBooting = ref(false)
 
-    const activeConcept = ref<ConceptConfig>(INITIAL_CONCEPT)
-    const activeTable = ref<string>(INITIAL_CONCEPT.defaultTable)
-    const activeQuery = ref<string>(INITIAL_CONCEPT.starterQuery)
+    const activeConcept = ref<ConceptConfig>(initialConcept)
+    const activeTable = ref<string>(initialConcept.defaultTable)
+    const activeQuery = ref<string>(initialConcept.starterQuery)
+    let localeSyncToken = 0
 
     const publicTables = ref<string[]>([])
     const activeSchema = ref<TableSchema | null>(null)
@@ -158,9 +163,9 @@ export const useDbStore = defineStore('db', () => {
         if (!isReady.value) return
         executionId.value += 1
 
-        const { meta, error } = analyzeSql(sqlString)
+        const { meta, error, errorKind, rawErrorMessage } = analyzeSql(sqlString)
         if (error || !meta) {
-            setError(createParseErrorInfo(error))
+            setError(createParseErrorInfo(error, errorKind, rawErrorMessage))
             results.value = []
             matchedCtids.value = new Set()
             dmlDiffs.value = []
@@ -453,6 +458,53 @@ export const useDbStore = defineStore('db', () => {
         }
     }
 
+    const syncLocale = async (nextLocale: CurriculumLocale) => {
+        const token = ++localeSyncToken
+
+        if (dbError.value) {
+            setError(retranslateDbError(dbError.value))
+        }
+
+        const localizedConcept = getConceptById(activeConcept.value.id, nextLocale)
+        if (!localizedConcept) return
+
+        const seedChanged =
+            activeConcept.value.seedSql.trim() !== localizedConcept.seedSql.trim()
+
+        if (!seedChanged) {
+            activeConcept.value = localizedConcept
+            return
+        }
+
+        activeConcept.value = localizedConcept
+        activeTable.value = localizedConcept.defaultTable
+        activeQuery.value = localizedConcept.starterQuery
+        previousSchema.value = null
+        dmlDiffs.value = []
+        affectedRows.value = null
+        resetMultiTableState()
+        clearError()
+
+        if (!isReady.value) return
+
+        try {
+            await resetDatabase(localizedConcept.seedSql)
+            if (token !== localeSyncToken) return
+            if (localizedConcept.starterQuery.trim()) {
+                await runQuery(localizedConcept.starterQuery, { skipValidation: true })
+            } else {
+                await refreshCatalogAndSource(activeTable.value)
+            }
+        } catch (err: any) {
+            if (token !== localeSyncToken) return
+            setError(parseDbError(err))
+        }
+    }
+
+    watch(currentLocale, (nextLocale) => {
+        void syncLocale(nextLocale)
+    })
+
     return {
         isReady,
         isBooting,
@@ -485,5 +537,6 @@ export const useDbStore = defineStore('db', () => {
         loadConcept,
         resetCurrentDataset,
         runQuery,
+        syncLocale,
     }
 })

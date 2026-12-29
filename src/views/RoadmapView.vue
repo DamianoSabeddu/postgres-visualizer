@@ -11,9 +11,13 @@ import {
 	Cpu,
 	Search,
 } from "lucide-vue-next";
-import { ROADMAP_CONCEPTS, type ConceptConfig } from "../curriculum";
+import { useI18n } from "vue-i18n";
+import { useLocale } from "../composables/useLocale";
+import { getRoadmapConcepts, type ConceptConfig } from "../curriculum";
 import { useDbStore } from "../store/useDbStore";
 
+const { t } = useI18n();
+const { locale } = useLocale();
 const dbStore = useDbStore();
 
 const emit = defineEmits<{
@@ -28,17 +32,28 @@ const areas: ConceptConfig["area"][] = [
 	"Indici & JSONB",
 ];
 
+const areaLabelKeyByArea: Record<ConceptConfig["area"], string> = {
+	Fondamenti: "roadmap.areas.fundamentals",
+	"Struttura (DDL) & Dati (DML)": "roadmap.areas.ddlDml",
+	Relazioni: "roadmap.areas.relations",
+	"Aggregazioni & Transazioni": "roadmap.areas.aggregationsTransactions",
+	"Indici & JSONB": "roadmap.areas.indexesJsonb",
+};
+
+const concepts = computed(() => getRoadmapConcepts(locale.value));
+
 const conceptsByArea = computed(() =>
 	areas.map((area) => ({
 		name: area,
-		items: ROADMAP_CONCEPTS.filter((c) => c.area === area),
+		label: t(areaLabelKeyByArea[area]),
+		items: concepts.value.filter((c) => c.area === area),
 	})),
 );
 
 const stepLabelById = computed<Record<string, string>>(() => {
 	const counters: Record<number, number> = {};
 	const labels: Record<string, string> = {};
-	for (const concept of ROADMAP_CONCEPTS) {
+	for (const concept of concepts.value) {
 		const nextIndex = (counters[concept.phase] ?? 0) + 1;
 		counters[concept.phase] = nextIndex;
 		labels[concept.id] = `${concept.phase}.${nextIndex}`;
@@ -84,18 +99,15 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 					class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400"
 				>
 					<Sparkles :size="14" />
-					<span>Percorso Interattivo PostgreSQL nel Browser</span>
+					<span>{{ t("roadmap.badge") }}</span>
 				</div>
 				<h1
 					class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight"
 				>
-					Roadmap dei Concetti
+					{{ t("roadmap.title") }}
 				</h1>
 				<p class="text-sm text-gray-600 dark:text-gray-400 max-w-2xl">
-					Seleziona una tappa per caricare un database PostgreSQL
-					dedicato direttamente nel browser, eseguire query reali e
-					osservare passo-passo come il motore elabora righe, colonne
-					e piani di esecuzione.
+					{{ t("roadmap.subtitle") }}
 				</p>
 			</div>
 
@@ -114,7 +126,7 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 						class="text-emerald-500"
 					/>
 					<h2 class="text-sm font-bold uppercase tracking-wider">
-						{{ group.name }}
+						{{ group.label }}
 					</h2>
 				</div>
 
@@ -137,20 +149,25 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 								<span
 									class="text-[11px] font-mono font-semibold text-gray-400 dark:text-gray-500"
 								>
-									TAPPA {{ stepLabelById[concept.id] }}
+									{{
+										t("roadmap.stepTag", {
+											label: stepLabelById[concept.id],
+										})
+									}}
 								</span>
 								<span
 									v-if="concept.available"
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400"
 								>
 									<BookOpen :size="11" />
-									Inizia Lezione
+									{{ t("roadmap.startLesson") }}
 								</span>
 								<span
 									v-else
 									class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-200 dark:bg-gray-800 text-gray-500 dark:text-gray-400"
 								>
-									<Lock :size="10" /> In arrivo
+									<Lock :size="10" />
+									{{ t("roadmap.comingSoon") }}
 								</span>
 							</div>
 
@@ -170,7 +187,11 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 							v-if="concept.available"
 							class="pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-[11px] font-mono text-gray-400 dark:text-gray-500"
 						>
-							<span>Tabella: {{ concept.defaultTable }}</span>
+							<span>{{
+								t("common.tableWithName", {
+									name: concept.defaultTable,
+								})
+							}}</span>
 							<span
 								class="inline-flex items-center gap-1"
 								:class="
@@ -183,10 +204,12 @@ const getAreaIcon = (area: ConceptConfig["area"]) => {
 									v-if="isAllChallengesCompleted(concept)"
 									:size="12"
 								/>
-								{{ getCompletedCount(concept) }}/{{
-									concept.challenges.length
+								{{
+									t("roadmap.challengesCompleted", {
+										completed: getCompletedCount(concept),
+										total: concept.challenges.length,
+									})
 								}}
-								sfide completate
 							</span>
 						</div>
 					</div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CheckCircle2, XCircle } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 import { formatCellValue } from "./formatters";
 import type { LabeledRow, PlayerPhaseId } from "./types";
 
@@ -10,6 +11,8 @@ defineProps<{
 	whereScannedCount: number;
 	isFlipActive: boolean;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -18,7 +21,7 @@ defineProps<{
 			v-if="allRows.length === 0"
 			class="py-5 text-center text-xs text-gray-500 dark:text-gray-400"
 		>
-			La tabella sorgente non contiene righe.
+			{{ t("visualizers.groupby.player.sourceEmpty") }}
 		</div>
 
 		<template v-else>
@@ -33,7 +36,7 @@ defineProps<{
 				<span v-for="col in visibleFlatColumns" :key="col" class="truncate">
 					{{ col }}
 				</span>
-				<span class="text-right">Stato</span>
+				<span class="text-right">{{ t("common.status") }}</span>
 			</div>
 
 			<!-- Righe reali (con data-gb-row-id sulle righe che sopravvivono per il FLIP) -->
@@ -70,27 +73,27 @@ defineProps<{
 						v-if="renderedPhase === 'from'"
 						class="px-1.5 py-0.5 rounded font-sans text-[10px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
 					>
-						Letta
+						{{ t("common.read") }}
 					</span>
 					<span
 						v-else-if="idx >= whereScannedCount"
 						class="px-1.5 py-0.5 rounded font-sans text-[10px] text-gray-400 dark:text-gray-500"
 					>
-						In coda…
+						{{ t("common.queued") }}
 					</span>
 					<span
 						v-else-if="item.excluded"
 						class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-sans text-[10px] font-semibold bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
 					>
 						<XCircle :size="10" />
-						Scartata
+						{{ t("common.excludedRow") }}
 					</span>
 					<span
 						v-else
 						class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-sans text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
 					>
 						<CheckCircle2 :size="10" />
-						Passa
+						{{ t("common.passes") }}
 					</span>
 				</div>
 			</div>

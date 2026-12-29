@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Database, Code2, Play, Settings, Sun, Moon } from 'lucide-vue-next'
 import { useDark, useToggle } from '@vueuse/core'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 // Gestione globale del tema tramite VueUse
 const isDark = useDark()
@@ -20,14 +23,19 @@ const toggleDark = useToggle(isDark)
         <button class="p-2 rounded-xl transition-colors group relative bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700">
           <Code2 :size="24" />
           <span class="absolute left-14 top-2 text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity border whitespace-nowrap bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700">
-            SQL Editor
+            {{ t('nav.sqlEditor') }}
           </span>
         </button>
       </nav>
 
       <div class="mt-auto flex flex-col gap-4 items-center">
         <!-- Bottone Theme Toggle -->
-        <button @click="toggleDark()" class="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors">
+        <button
+          @click="toggleDark()"
+          :title="isDark ? t('nav.switchToLight') : t('nav.switchToDark')"
+          :aria-label="isDark ? t('nav.switchToLight') : t('nav.switchToDark')"
+          class="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors"
+        >
           <Sun v-if="isDark" :size="24" />
           <Moon v-else :size="24" />
         </button>
@@ -42,12 +50,12 @@ const toggleDark = useToggle(isDark)
     <main class="flex-1 flex flex-col min-w-0">
       <header class="h-14 border-b flex items-center px-4 justify-between transition-colors duration-300 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800">
         <h1 class="text-sm font-semibold text-gray-500 dark:text-gray-300">
-          Schema Corrente: <span class="text-emerald-600 dark:text-emerald-400 font-mono">public</span>
+          {{ t('nav.currentSchema') }} <span class="text-emerald-600 dark:text-emerald-400 font-mono">public</span>
         </h1>
         
         <button class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-md text-sm font-medium transition-colors shadow-lg shadow-emerald-900/20">
           <Play :size="16" fill="currentColor" />
-          Esegui
+          {{ t('common.run') }}
         </button>
       </header>
 

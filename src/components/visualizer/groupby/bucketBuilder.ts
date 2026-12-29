@@ -4,6 +4,7 @@ import {
 	type GroupByPipelineSnapshot,
 } from "../../../services/db";
 import type { GroupByAggregateInfo, GroupByAnalysis } from "../../../services/ast";
+import { tGlobal } from "../../../i18n";
 import { formatDisplayNumber, readRowValue } from "./formatters";
 import type { BucketItem, ComputedAggregatePill, LabeledRow } from "./types";
 
@@ -229,10 +230,11 @@ export const buildBuckets = (params: {
 	}
 
 	const list: BucketItem[] = [];
+	const wholeTableLabel = tGlobal("visualizers.groupby.wholeTable");
 	for (const [sig, entry] of map.entries()) {
 		const title =
 			entry.keyEntries.length === 0
-				? "Tutta la tabella"
+				? wholeTableLabel
 				: entry.keyEntries
 						.map((k) => {
 							const formatted =
@@ -245,7 +247,7 @@ export const buildBuckets = (params: {
 
 		const shortLabel =
 			entry.keyEntries.length === 0
-				? "Tutta la tabella"
+				? wholeTableLabel
 				: entry.keyEntries
 						.map((k) =>
 							k.value === null || k.value === undefined
