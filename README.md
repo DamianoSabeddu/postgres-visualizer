@@ -13,12 +13,15 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 │  │  ├─ editor            # SqlEditor.vue – CodeMirror 6 wrapper with SQL highlighting
 │  │  ├─ lesson
 │  │  │  └─ whiteboard     # ConceptWhiteboard.vue shell, Magic Move composables & scene components
-│  │  └─ visualizer        # Live Lab visualizers (Table, Schema, Relation, Join, GroupBy)
+│  │  └─ visualizer        # Live Lab visualizers (Table, Schema, join/, relation/, groupby/)
 │  ├─ curriculum           # Modular content packs per phase/step (types.ts, shared/, phase-1..5/, index.ts)
 │  ├─ services
-│  │  ├─ ast.ts            # SQL AST parsing, metadata extraction, WHERE serialization
-│  │  └─ db.ts             # Singleton PGlite wrapper (init, schema reset, ctid queries)
+│  │  ├─ ast               # Domain-split SQL AST parsing (types, utils, join, groupby, core, index)
+│  │  ├─ db.ts             # Singleton PGlite wrapper (init, schema reset, ctid queries)
+│  │  ├─ sqlErrorCatalog.ts # Single i18n-ready catalog for PostgreSQL SQLSTATE errors
+│  │  └─ sqlFormatter.ts   # SQL pretty-printer for the playground editor
 │  ├─ store
+│  │  ├─ dbStoreHelpers.ts # Pure DML row-diff, challenge storage & snapshot helpers
 │  │  └─ useDbStore.ts     # Pinia store orchestrating boot, concept loading & execution
 │  ├─ views
 │  │  ├─ HomeView.vue      # Split-screen SQL playground + collapsible challenges panel
@@ -33,7 +36,7 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 ## Features
 
 - **In-Browser PostgreSQL (WASM):** Real PostgreSQL engine running locally via `@electric-sql/pglite` with instant startup.
-- **AST-Based Query Analysis:** `src/services/ast.ts` parses queries with `pgsql-ast-parser`, catches syntax errors early, extracts target tables/columns, and serializes the `WHERE` predicate via `toSql.expr`.
+- **AST-Based Query Analysis:** `src/services/ast/` parses queries with `pgsql-ast-parser`, catches syntax errors early, extracts target tables/columns, JOIN clauses, and `GROUP BY` pipelines, and serializes predicates via `toSql.expr`.
 - **100% Semantic Highlighting via `ctid`:** Runs silent shadow queries against PostgreSQL's hidden `ctid` column so any valid predicate (`ILIKE`, `BETWEEN`, `IS NULL`, `IN`, `<>`) highlights the exact matching tuples—even without selecting `id` or when returning zero rows.
 - **Instant Schema Reset:** Safely run destructive statements (`DELETE`, `UPDATE`, `DROP`) and restore the active dataset in milliseconds via schema-level resets (`db.exec`).
 - **Interactive Roadmap & Guided Challenges:** Eliminates blank-canvas paralysis with dedicated datasets (`utenti`, `prodotti`), theory summaries, and toggleable hints, plus locked previews for upcoming phases.

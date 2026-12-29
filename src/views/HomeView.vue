@@ -24,9 +24,9 @@ import { formatSql } from "../services/sqlFormatter";
 import SqlEditor from "../components/editor/SqlEditor.vue";
 import TableVisualizer from "../components/visualizer/TableVisualizer.vue";
 import SchemaVisualizer from "../components/visualizer/SchemaVisualizer.vue";
-import RelationVisualizer from "../components/visualizer/RelationVisualizer.vue";
-import JoinVisualizer from "../components/visualizer/JoinVisualizer.vue";
-import GroupByVisualizer from "../components/visualizer/GroupByVisualizer.vue";
+import RelationVisualizer from "../components/visualizer/relation/RelationVisualizer.vue";
+import JoinVisualizer from "../components/visualizer/join/JoinVisualizer.vue";
+import GroupByVisualizer from "../components/visualizer/groupby/GroupByVisualizer.vue";
 
 const dbStore = useDbStore();
 const isGuideOpen = ref(true);

@@ -1,5 +1,12 @@
 import type { GroupByAnalysis, QueryMetadata } from "../../../services/ast";
-import type { DbErrorInfo } from "../../../store/useDbStore";
+import {
+	extractMissingColumnName,
+	extractMissingTableName,
+	resolveSqlErrorHeadline,
+	resolveSqlErrorTip,
+	type DbErrorInfo,
+	type SqlErrorMessageKey,
+} from "../../../services/sqlErrorCatalog";
 import type { GroupByPipelineError, PipelineStageId } from "./types";
 
 const STAGE_TITLES: Record<PipelineStageId | "syntax", string> = {
@@ -15,10 +22,15 @@ const STAGE_TITLES: Record<PipelineStageId | "syntax", string> = {
 	limit: "Step 9 · LIMIT",
 };
 
-const containsIdentifier = (source: string | null | undefined, ident: string): boolean => {
+const containsIdentifier = (
+	source: string | null | undefined,
+	ident: string,
+): boolean => {
 	if (!source || !ident) return false;
 	const escaped = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(^|[^a-zA-Z0-9_])${escaped}([^a-zA-Z0-9_]|$)`, "i").test(source);
+	return new RegExp(`(^|[^a-zA-Z0-9_])${escaped}([^a-zA-Z0-9_]|$)`, "i").test(
+		source,
+	);
 };
 
 const detectUndefinedColumnStage = (
@@ -88,44 +100,38 @@ export const mapGroupByPipelineError = (
 			Boolean(analysis?.hasAggregateInWhere);
 
 		if (isAggregateInWhere) {
+			const key: SqlErrorMessageKey = "sqlError.42803.aggregateInWhere";
 			return {
 				blockedStage: "where",
 				stageTitle: STAGE_TITLES.where,
 				sqlState: "42803",
-				headline:
-					"Blocco allo Step 3 (WHERE): funzione di aggregazione usata prima dei bucket",
-				tip:
-					lastError.friendlyExplanation ||
-					"WHERE filtra una riga alla volta allo Step 3, quando i bucket non esistono ancora. Sposta la condizione con COUNT, SUM o AVG nella clausola HAVING (Step 6).",
+				headline: resolveSqlErrorHeadline(key),
+				tip: lastError.friendlyExplanation || resolveSqlErrorTip(key),
 				rawMessage: msg,
 				detail: lastError.detail,
 			};
 		}
 
-		const isAggregateInGroupBy =
-			/aggregate functions are not allowed in group by/i.test(msg);
-		if (isAggregateInGroupBy) {
+		if (/aggregate functions are not allowed in group by/i.test(msg)) {
+			const key: SqlErrorMessageKey = "sqlError.42803.aggregateInGroupBy";
 			return {
 				blockedStage: "groupby",
 				stageTitle: STAGE_TITLES.groupby,
 				sqlState: "42803",
-				headline:
-					"Blocco allo Step 4 (GROUP BY): non puoi raggruppare per una funzione di aggregazione",
-				tip: "GROUP BY accetta solo colonne o espressioni di singola riga per formare i bucket; i calcoli come COUNT o SUM vengono valutati dopo (Step 5).",
+				headline: resolveSqlErrorHeadline(key),
+				tip: resolveSqlErrorTip(key),
 				rawMessage: msg,
 				detail: lastError.detail,
 			};
 		}
 
+		const key: SqlErrorMessageKey = "sqlError.42803.generic";
 		return {
 			blockedStage: "groupby",
 			stageTitle: STAGE_TITLES.groupby,
 			sqlState: "42803",
-			headline:
-				"Blocco allo Step 4 (GROUP BY): colonna non aggregata mancante nel GROUP BY",
-			tip:
-				lastError.friendlyExplanation ||
-				"Ogni colonna elencata nella SELECT fuori da COUNT, SUM, AVG, MIN o MAX deve comparire anche nel GROUP BY per definire i bucket.",
+			headline: resolveSqlErrorHeadline(key),
+			tip: lastError.friendlyExplanation || resolveSqlErrorTip(key),
 			rawMessage: msg,
 			detail: lastError.detail,
 		};
@@ -133,29 +139,29 @@ export const mapGroupByPipelineError = (
 
 	// 2. SQLSTATE 42703 — Colonna inesistente
 	if (code === "42703") {
-		const colMatch =
-			msg.match(/column\s+(?:"?[\w]+"?\.)?"([^"]+)"\s+does not exist/i) ??
-			msg.match(/column\s+([a-zA-Z_][\w.]*)\s+does not exist/i);
-		const missingCol = colMatch?.[1] ?? null;
+		const missingCol = extractMissingColumnName(msg);
 		const stage = detectUndefinedColumnStage(
 			missingCol,
 			analysis,
 			queryMeta,
 			lastSql,
 		);
+		const key: SqlErrorMessageKey =
+			stage === "where"
+				? "sqlError.42703.undefinedColumnWhere"
+				: stage === "having"
+					? "sqlError.42703.undefinedColumnHaving"
+					: "sqlError.42703.undefinedColumn";
+
 		return {
 			blockedStage: stage,
 			stageTitle: STAGE_TITLES[stage],
 			sqlState: "42703",
-			headline: missingCol
-				? `Colonna "${missingCol}" inesistente (${STAGE_TITLES[stage]})`
-				: `Colonna inesistente (${STAGE_TITLES[stage]})`,
-			tip:
-				stage === "where"
-					? "Controlla il nome della colonna usata nella clausola WHERE (oppure ricorda che gli alias definiti nella SELECT non esistono ancora allo Step 3)."
-					: stage === "having"
-						? "In HAVING usa direttamente l'espressione aggregata (es. COUNT(*) o SUM(importo)), perché gli alias della SELECT nascono solo allo Step 7."
-						: "Verifica il nome esatto della colonna o il prefisso tabella (es. v.importo, a.nome) nello schema attivo.",
+			headline: resolveSqlErrorHeadline(key, {
+				column: missingCol,
+				stageTitle: STAGE_TITLES[stage],
+			}),
+			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
 			detail: lastError.detail,
 		};
@@ -163,8 +169,7 @@ export const mapGroupByPipelineError = (
 
 	// 3. SQLSTATE 42P01 — Tabella inesistente
 	if (code === "42P01") {
-		const tblMatch = msg.match(/relation\s+"([^"]+)"\s+does not exist/i);
-		const missingTable = tblMatch?.[1] ?? null;
+		const missingTable = extractMissingTableName(msg);
 		const stage: PipelineStageId =
 			analysis?.hasJoin &&
 			missingTable &&
@@ -172,14 +177,17 @@ export const mapGroupByPipelineError = (
 			missingTable.toLowerCase() !== analysis.fromTable.toLowerCase()
 				? "join"
 				: "from";
+		const key: SqlErrorMessageKey = "sqlError.42P01.undefinedTable";
+
 		return {
 			blockedStage: stage,
 			stageTitle: STAGE_TITLES[stage],
 			sqlState: "42P01",
-			headline: missingTable
-				? `Tabella "${missingTable}" inesistente (${STAGE_TITLES[stage]})`
-				: `Tabella non trovata (${STAGE_TITLES[stage]})`,
-			tip: "Verifica il nome della tabella in FROM o JOIN (puoi controllare le tabelle presenti nel tab Schema & Vincoli).",
+			headline: resolveSqlErrorHeadline(key, {
+				table: missingTable,
+				stageTitle: STAGE_TITLES[stage],
+			}),
+			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
 			detail: lastError.detail,
 		};
@@ -191,12 +199,13 @@ export const mapGroupByPipelineError = (
 		(code === null && /errore di sintassi|syntax error|parsing/i.test(msg))
 	) {
 		const stage = detectSyntaxClauseStage(msg);
+		const key: SqlErrorMessageKey = "sqlError.42601.syntax";
 		return {
 			blockedStage: stage,
 			stageTitle: STAGE_TITLES[stage],
 			sqlState: code ?? "42601",
-			headline: "Errore di sintassi SQL: la query non può essere avviata",
-			tip: "PostgreSQL si ferma prima della pipeline se trova virgole mancanti, apici non chiusi o clausole fuori ordine (es. WHERE deve stare prima di GROUP BY, HAVING prima di ORDER BY).",
+			headline: resolveSqlErrorHeadline(key),
+			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
 			detail: lastError.detail,
 		};
@@ -210,28 +219,31 @@ export const mapGroupByPipelineError = (
 			: analysis?.hasWhere
 				? "where"
 				: "select";
+		const key: SqlErrorMessageKey = isAggFunc
+			? "sqlError.typeMismatch.aggregate"
+			: "sqlError.typeMismatch.value";
+
 		return {
 			blockedStage: stage,
 			stageTitle: STAGE_TITLES[stage],
 			sqlState: code,
-			headline: `Tipo o funzione non compatibile (${STAGE_TITLES[stage]})`,
-			tip: isAggFunc
-				? "Le funzioni SUM e AVG richiedono una colonna numerica (come importo), non una colonna di testo."
-				: "Controlla che i valori confrontati nella condizione abbiano lo stesso tipo della colonna (testo tra apici singoli, numeri senza apici).",
+			headline: resolveSqlErrorHeadline(key, {
+				stageTitle: STAGE_TITLES[stage],
+			}),
+			tip: resolveSqlErrorTip(key),
 			rawMessage: msg,
 			detail: lastError.detail,
 		};
 	}
 
 	// 6. Qualunque altro errore PostgreSQL
+	const fallbackKey: SqlErrorMessageKey = "sqlError.generic.execution";
 	return {
 		blockedStage: "syntax",
 		stageTitle: code ? `Errore SQLSTATE ${code}` : "Errore SQL",
 		sqlState: code,
-		headline: "Esecuzione interrotta da PostgreSQL",
-		tip:
-			lastError.friendlyExplanation ||
-			"Correggi l'errore segnalato qui sotto ed esegui di nuovo la query.",
+		headline: resolveSqlErrorHeadline(fallbackKey),
+		tip: lastError.friendlyExplanation || resolveSqlErrorTip(fallbackKey),
 		rawMessage: msg,
 		detail: lastError.detail,
 	};
