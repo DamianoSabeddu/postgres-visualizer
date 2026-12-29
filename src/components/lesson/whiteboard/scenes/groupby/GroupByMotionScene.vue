@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import type { GroupByMotionSceneData } from "../../../../../data/lessons";
+import type { GroupByMotionSceneData } from "../../../../../curriculum/types";
 import {
 	isAggMode,
 	isGroupByMode,

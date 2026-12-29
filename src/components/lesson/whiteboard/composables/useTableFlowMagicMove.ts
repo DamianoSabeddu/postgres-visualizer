@@ -1,5 +1,5 @@
 import { computed, nextTick, ref, watch, type Ref } from "vue";
-import type { FlowRow, WhiteboardFrame } from "../../../../data/lessons";
+import type { FlowRow, WhiteboardFrame } from "../../../../curriculum/types";
 import { useStepTimers } from "../../../../composables/useStepTimers";
 import {
 	BASE_DURATION_MS,

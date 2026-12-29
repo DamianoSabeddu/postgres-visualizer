@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRef } from "vue";
 import { ArrowDown, ArrowRight, Sparkles, Table } from "lucide-vue-next";
-import type { WhiteboardFrame } from "../../../../data/lessons";
+import type { WhiteboardFrame } from "../../../../curriculum/types";
 import { useTableFlowMagicMove } from "../composables/useTableFlowMagicMove";
 import type { NavDirection } from "../composables/tableFlowResolver";
 

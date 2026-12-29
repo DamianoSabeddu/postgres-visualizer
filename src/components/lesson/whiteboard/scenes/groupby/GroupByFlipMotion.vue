@@ -5,7 +5,7 @@ import type {
 	GroupByMotionBucket,
 	GroupByMotionMode,
 	GroupByMotionSceneData,
-} from "../../../../../data/lessons";
+} from "../../../../../curriculum/types";
 import { useStepTimers } from "../../../../../composables/useStepTimers";
 import {
 	buildRowsById,

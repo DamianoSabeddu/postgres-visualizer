@@ -6,7 +6,7 @@ import {
 	CheckCircle2,
 	XCircle,
 } from "lucide-vue-next";
-import type { WhiteboardScene } from "../../../../data/lessons";
+import type { WhiteboardScene } from "../../../../curriculum/types";
 import type { NavDirection } from "../composables/tableFlowResolver";
 
 type ExecutionPipelineSceneData = Extract<

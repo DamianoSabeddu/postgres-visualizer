@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, ArrowRight, RotateCcw, Terminal } from "lucide-vue-next";
-import type { WhiteboardFrame } from "../../../data/lessons";
+import type { WhiteboardFrame } from "../../../curriculum/types";
 import { useReducedMotion } from "../../../composables/useReducedMotion";
 import { useScrollReveal } from "../../../composables/useScrollReveal";
 import type { NavDirection } from "./composables/tableFlowResolver";

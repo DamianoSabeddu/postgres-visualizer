@@ -6,7 +6,7 @@ import type {
 	JoinMatchNullIndicator,
 	JoinMatchRow,
 	WhiteboardScene,
-} from "../../../../data/lessons";
+} from "../../../../curriculum/types";
 import {
 	buildHorizontalBezier,
 	computeSpreadOffset,

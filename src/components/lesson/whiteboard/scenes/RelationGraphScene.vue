@@ -6,7 +6,7 @@ import type {
 	RelationGraphEdgeState,
 	RelationGraphTable,
 	WhiteboardScene,
-} from "../../../../data/lessons";
+} from "../../../../curriculum/types";
 import {
 	buildHorizontalBezier,
 	buildVerticalBezier,

@@ -3,7 +3,7 @@ import { ArrowRight, Key, Link2, Table } from "lucide-vue-next";
 import type {
 	RelationGraphRow,
 	RelationGraphTable,
-} from "../../../../data/lessons";
+} from "../../../../curriculum/types";
 
 export type RelationTableCardVariant =
 	| "junction-entity"

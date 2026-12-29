@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Database, Trash2 } from "lucide-vue-next";
-import type { WhiteboardScene } from "../../../../data/lessons";
+import type { WhiteboardScene } from "../../../../curriculum/types";
 
 type EmptyDbSceneData = Extract<WhiteboardScene, { kind: "empty-db" }>;
 

@@ -5,7 +5,7 @@ import type {
 	GroupByMotionMode,
 	GroupByMotionSceneData,
 	OrderClauseItem,
-} from "../../../../../data/lessons";
+} from "../../../../../curriculum/types";
 import { useStepTimers } from "../../../../../composables/useStepTimers";
 import {
 	getFunnelBarClass,

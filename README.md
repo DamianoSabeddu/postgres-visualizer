@@ -14,9 +14,7 @@ Built with **Vue 3**, **TypeScript**, **Tailwind CSS v4**, **Pinia**, **CodeMirr
 │  │  ├─ lesson
 │  │  │  └─ whiteboard     # ConceptWhiteboard.vue shell, Magic Move composables & scene components
 │  │  └─ visualizer        # Live Lab visualizers (Table, Schema, Relation, Join, GroupBy)
-│  ├─ data
-│  │  ├─ concepts.ts       # Typed roadmap catalog (seed SQL, starter queries, challenges)
-│  │  └─ lessons.ts        # Data-driven lesson theory, SQL anatomy & whiteboard frames
+│  ├─ curriculum           # Modular content packs per phase/step (types.ts, shared/, phase-1..5/, index.ts)
 │  ├─ services
 │  │  ├─ ast.ts            # SQL AST parsing, metadata extraction, WHERE serialization
 │  │  └─ db.ts             # Singleton PGlite wrapper (init, schema reset, ctid queries)
